@@ -142,17 +142,22 @@ test('health endpoint reports readiness without returning secrets', () => {
   }
 });
 
-test('browser error reporter accepts only bounded event categories', async () => {
+test('browser reports use bounded telemetry and never call the email provider', async () => {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.RESEND_API_KEY;
   const originalSupabaseUrl = process.env.SUPABASE_URL;
   const originalServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const originalError = console.error;
-  delete process.env.RESEND_API_KEY;
+  process.env.RESEND_API_KEY = 'test-key';
   process.env.SUPABASE_URL = 'https://example-project.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-secret-key';
-  console.error = () => {};
-  globalThis.fetch = async () => ({ ok:true, status:200, json:async()=>[{ allowed:true, remaining:9, retry_after:0 }] });
+  const events = [];
+  const requests = [];
+  console.error = value => events.push(JSON.parse(value));
+  globalThis.fetch = async url => {
+    requests.push(String(url));
+    return { ok:true, status:200, json:async()=>[{ allowed:true, remaining:9, retry_after:0 }] };
+  };
   try {
     const accepted = responseRecorder();
     await monitorHandler({
@@ -163,7 +168,7 @@ test('browser error reporter accepts only bounded event categories', async () =>
         'user-agent': 'Mozilla/5.0 Chrome/153.0.0.0 Safari/537.36'
       },
       body: {
-        type: 'javascript_error',
+        type: 'app_load_timeout',
         page: '/services?customer=private',
         code: 'TypeError',
         source: '/assets/website.js?private=customer@example.com',
@@ -172,6 +177,11 @@ test('browser error reporter accepts only bounded event categories', async () =>
       }
     }, accepted);
     assert.equal(accepted.statusCode, 202);
+    assert.deepEqual(requests, ['https://example-project.supabase.co/rest/v1/rpc/consume_service_rate_limit']);
+    assert.equal(events[0].severity, 'warning');
+    assert.equal(events[0].route, '/services');
+    assert.equal(events[0].source, '/assets/website.js');
+    assert.doesNotMatch(JSON.stringify(events), /private|customer@example/);
 
     const rejected = responseRecorder();
     await monitorHandler({

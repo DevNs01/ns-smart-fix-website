@@ -134,33 +134,26 @@ test('web design is accepted and formatted as a quotation service', () => {
   const payload = { ...validPayload, services: ['webdesign'] };
   assert.equal(validatePayload(payload), '');
   assert.match(buildEmail(payload, 'NSQ-WEB-001').html, /Web Design &amp; Development/);
-  assert.match(buildCustomerEmail({ ...payload, language:'bm' }, 'NSQ-WEB-002').html, /Reka Bentuk &amp; Pembangunan Laman Web/);
 });
 
-test('customer acknowledgement includes reference, submitted details, response time, contacts and website', () => {
-  const { html, plain, subject } = buildCustomerEmail(validPayload, 'NSQ-TEST-456');
+test('customer acknowledgement includes the reference, response time and website', () => {
+  const { html, plain, subject } = buildCustomerEmail('en', 'NSQ-TEST-456');
   assert.match(subject, /NSQ-TEST-456/);
-  assert.match(html, /We Have Received Your Request/);
-  assert.match(html, /within 1 business day/);
-  assert.match(html, /Network Cabling, Server Setup/);
+  assert.match(html, /Quotation Request Received/);
+  assert.match(html, /within one business day/);
   assert.match(html, /ns-smart-fix-logo-transparent\.png/);
   assert.match(html, /alt="NS Smart Fix Solution"/);
-  assert.match(html, /016-211 9969/);
-  assert.equal((html.match(/016-211 9969/g) || []).length, 1);
-  assert.match(html, /https:\/\/wa\.me\/60162119969/);
-  assert.doesNotMatch(html, /Nasarudin|016-411 0681/);
   assert.match(html, /https:\/\/nssmartfixsolution\.com/);
-  assert.match(plain, /Install network cabling and a server rack\./);
+  assert.match(plain, /If you did not submit this request/);
 });
 
 test('Bahasa Melayu acknowledgement uses translated customer-facing content', () => {
-  const { html, plain, subject } = buildCustomerEmail({ ...validPayload, language:'bm' }, 'NSQ-TEST-789');
+  const { html, plain, subject } = buildCustomerEmail('bm', 'NSQ-TEST-789');
   assert.match(subject, /Pengesahan Permohonan Sebut Harga/);
-  assert.match(html, /Permohonan Anda Telah Diterima/);
-  assert.match(html, /dalam tempoh 1 hari bekerja/);
-  assert.match(html, /Kabel Rangkaian, Pemasangan Server/);
-  assert.match(plain, /Nombor Rujukan: NSQ-TEST-789/);
-  assert.match(plain, /Layari Laman Web Kami/);
+  assert.match(html, /Permohonan Sebut Harga Diterima/);
+  assert.match(html, /dalam tempoh satu hari bekerja/);
+  assert.match(plain, /Nombor rujukan: NSQ-TEST-789/);
+  assert.match(plain, /abaikan e-mel ini/);
 });
 
 function responseRecorder() {
@@ -204,6 +197,12 @@ test('successful quotation sends the admin email before the customer acknowledge
     assert.deepEqual(requests[1].to, ['aina@example.com']);
     assert.equal(requests[1].reply_to, 'admin@nssmartfixsolution.com');
     assert.match(requests[1].subject, /Quotation Request Confirmation/);
+    assert.match(requests[0].text, /Install network cabling and a server rack/);
+    assert.doesNotMatch(requests[1].html + requests[1].text, /Nur Aina|Install network cabling|aina@example/);
+    assert.deepEqual(budgetBodies.slice(2).map(body => [body.p_key_hash, body.p_limit, body.p_window_seconds]), [
+      [sharedBudgetKey('quotation-ack-recipient', 'aina@example.com'), 3, 86400],
+      [sharedBudgetKey('quotation-ack-total', 'website'), 30, 86400]
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
     restoreEnv();

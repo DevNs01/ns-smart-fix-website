@@ -228,6 +228,7 @@ function renderPortal(profile) {
             <button id="sign-out" class="sign-out" type="button">Sign out</button>
           </div>
         </header>
+        <p id="sign-out-error" class="form-error" role="alert" hidden></p>
         <main class="portal-content" id="portal-content">
           <section class="empty-state"><p>Loading dashboard…</p></section>
         </main>
@@ -265,8 +266,18 @@ function renderPortal(profile) {
 
   document.getElementById('sign-out').addEventListener('click', async () => {
     const button = document.getElementById('sign-out');
+    const error = document.getElementById('sign-out-error');
     button.disabled = true;
-    try { await api('logout', { method: 'POST', body: '{}' }); } catch {}
+    error.hidden = true;
+    try {
+      const result = await api('logout', { method: 'POST', body: '{}' });
+      if (result.ok !== true) throw new Error('Sign-out was not confirmed.');
+    } catch {
+      error.textContent = 'Sign-out could not be confirmed. Please try again.';
+      error.hidden = false;
+      button.disabled = false;
+      return;
+    }
     renderLogin();
   });
   renderDashboard(api, profile).then(() => enhanceAdminModule('dashboard'));

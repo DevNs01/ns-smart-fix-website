@@ -4,6 +4,8 @@
 
 The application emits privacy-minimised structured events for quotation delivery, browser errors, scheduled uptime checks, slow API responses, and monitoring failures. Public monitoring intake, alert deduplication, quotation submissions and admin login attempts use Supabase-backed shared budgets suitable for multiple serverless instances. Database triggers record authenticated business mutations, and administrator-only views expose the audit log.
 
+Public browser reports go to structured logs. Scheduled health checks and trusted server events can send email alerts.
+
 These application records complement—not replace—Vercel request/firewall/deployment events, Supabase Auth/database/Storage evidence, Resend delivery status, and GitHub audit/workflow/security alerts. Provider-side retention and alert configuration must be verified separately.
 
 ## Recommended alerts

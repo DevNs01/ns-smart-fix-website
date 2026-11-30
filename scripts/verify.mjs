@@ -112,13 +112,13 @@ if (!existsSync(join(root,'dist','sitemap.xml'))) failures.push('Missing built s
 if (!/to: \[RECIPIENT\]/.test(emailApiSource) || !/html: email\.html, text: email\.plain/.test(emailApiSource)) {
   failures.push('Missing formatted quotation email delivery');
 }
-if (!/export function buildCustomerEmail\(input, reference\)/.test(emailApiSource)) {
+if (!/buildCustomerEmail\(payload\.language, reference\)/.test(emailApiSource)) {
   failures.push('Missing customer acknowledgement email builder');
 }
 if (!/to:\[replyTo\][\s\S]*subject:customerEmail\.subject/.test(emailApiSource)) {
   failures.push('Missing customer acknowledgement delivery');
 }
-if (!/acknowledgementSent/.test(emailApiSource) || !/within 1 business day/.test(emailApiSource)) {
+if (!/acknowledgementSent/.test(emailApiSource) || !/within one business day/.test(emailApiSource)) {
   failures.push('Missing customer acknowledgement status or response-time guidance');
 }
 

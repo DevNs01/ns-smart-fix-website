@@ -10,6 +10,8 @@ const LOGIN_LIMIT = 8;
 const EDITABLE_INVOICE_STATUSES = ['draft', 'unpaid', 'partially_paid', 'overdue'];
 const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur' });
 export const QUOTATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
+const QUOTATION_DELIVERY_TIMEOUT_MS = 15 * 1000;
+const QUOTATION_DELIVERY_RESERVATION_MS = 60 * 1000;
 const ADMIN_REDIRECT_URL = 'https://nssmartfixsolution.com/admin';
 
 function json(response, status, body, headers = {}) {
@@ -340,7 +342,7 @@ function businessCostPayload(body) {
 async function restJson(path, options, accessToken) {
   const result = await supabaseFetch(path, options, accessToken);
   const body = await result.json().catch(() => null);
-  if (!result.ok) throw new Error('database');
+  if (!result.ok) throw new Error('database', { cause:body?.code });
   return body;
 }
 
@@ -596,7 +598,7 @@ export default async function handler(request, response) {
       const session = await requireSession(request, response); if (!session) return;
       const body = await readBody(request); const payload = businessCostPayload(body);
       if (!payload) return json(response, 400, { error:'Complete the cost type, payee, description, date and amount.' });
-      const costNumber = await restJson('/rest/v1/rpc/next_finance_number', { method:'POST', body:JSON.stringify({kind:'cost',issue_date:payload.bill_date}) }, session.accessToken);
+      const costNumber = await portalServiceJson('/rest/v1/rpc/next_finance_number', { method:'POST', body:JSON.stringify({kind:'cost',issue_date:payload.bill_date}) }, session);
       const rows = await portalServiceJson('/rest/v1/business_costs', { method:'POST', headers:{Prefer:'return=representation'}, body:JSON.stringify({ ...payload, cost_number:String(costNumber), amount_paid:0, balance:payload.total_amount, status:'unpaid', created_by:session.user.id }) }, session);
       await auditSupplemental(session, 'create', 'business_costs', rows[0]?.id, String(costNumber), { costType:payload.cost_type, totalAmount:payload.total_amount, projectId:payload.project_id });
       return json(response, 201, { cost:rows[0] });
@@ -677,7 +679,6 @@ export default async function handler(request, response) {
       const result = await restJson('/rest/v1/rpc/correct_business_cost_payment', { method:'POST', body:JSON.stringify({ p_payment_id:paymentId, p_cash_account_id:accountId, p_payment_date:paymentDate, p_amount:amount, p_payment_method:method, p_transaction_reference:bounded(body.reference,120)||null, p_notes:bounded(body.notes,1000)||null, p_proof_storage_path:proofPath||null }) }, session.accessToken);
       const payment = result.payment;
       if (!payment) return json(response, 409, { error:'The payment correction could not be verified.' });
-      await auditSupplemental(session, 'update', 'outgoing_payments', payment.id, null, { costId, previous:result.previous, corrected:{ cashAccountId:accountId, paymentDate, amount, method, reference:bounded(body.reference,120)||null, notes:bounded(body.notes,1000)||null, proofReplaced:Boolean(proofPath) } });
       return json(response, 200, { payment });
     }
 
@@ -768,7 +769,7 @@ export default async function handler(request, response) {
       const customers = await restJson(`/rest/v1/customers?id=eq.${encodeURIComponent(customerId)}&select=id,name,phone,email,contact_person,billing_address&limit=1`, {}, session.accessToken); const customer = customers[0];
       if (!customer) return json(response, 404, { error: 'Customer was not found.' });
       const subtotal = Math.round(items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0)*100)/100; const discount = Math.max(0,Math.min(subtotal,Number(body.discountAmount)||0)); const tax = Math.max(0,Math.min(100,Number(body.taxPercent)||0)); const other = Math.max(0,Number(body.otherCharges)||0); const total = Math.round(((subtotal-discount)*(1+tax/100)+other)*100)/100;
-      const quotationNumber = await restJson('/rest/v1/rpc/next_document_number', { method:'POST', body:JSON.stringify({kind:'quotation',issue_date:quotationDate}) }, session.accessToken);
+      const quotationNumber = await portalServiceJson('/rest/v1/rpc/next_document_number', { method:'POST', body:JSON.stringify({kind:'quotation',issue_date:quotationDate}) }, session);
       const rows = await portalServiceJson('/rest/v1/quotations', { method:'POST', headers:{Prefer:'return=representation'}, body:JSON.stringify({ quotation_number:String(quotationNumber), customer_id:customerId, quotation_date:quotationDate, expiry_date:expiryDate, project_title:projectTitle, project_location:bounded(body.projectLocation,500)||null, description:bounded(body.description,2000)||null, customer_snapshot:customer, discount_amount:discount, tax_percent:tax, other_charges:other, subtotal, grand_total:total, notes:bounded(body.notes,2000)||null, terms_and_conditions:bounded(body.terms,5000)||null, status:'draft', created_by:session.user.id }) }, session);
       await portalServiceJson('/rest/v1/quotation_items', { method:'POST', headers:{Prefer:'return=minimal'}, body:JSON.stringify(items.map(item=>({...item,quotation_id:rows[0].id}))) }, session);
       await auditSupplemental(session,'create','quotations',rows[0].id,rows[0].quotation_number,{projectTitle,total});
@@ -824,8 +825,11 @@ export default async function handler(request, response) {
       if (!process.env.RESEND_API_KEY) return json(response, 503, { error: 'Email delivery is not configured.' });
       let bundle = await quotationBundle(id, session);
       if (!bundle) return json(response, 404, { error: 'Quotation was not found.' });
+      if (bundle.quotation.archived_at) return json(response, 409, { error: 'An archived quotation cannot be sent.' });
       const previousSentAt = bundle.quotation.sent_at || null;
       const isResend = Boolean(previousSentAt);
+      const expectedStatus = isResend ? 'sent' : 'draft';
+      const deliveryPath = `/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&archived_at=is.null&status=eq.${expectedStatus}`;
       if (isResend) {
         if (bundle.quotation.status !== 'sent') return json(response, 409, { error: 'Only a sent quotation can be resent.' });
         const retryAfterSeconds = quotationResendWaitSeconds(previousSentAt);
@@ -839,7 +843,9 @@ export default async function handler(request, response) {
         return json(response, 409, { error: 'Only a draft quotation can be approved and sent.' });
       }
 
-      const deliveryReservationAt = new Date().toISOString();
+      const reservationTime = Date.now();
+      const deliveryReservationAt = new Date(reservationTime).toISOString();
+      const reservationUntil = new Date(reservationTime + QUOTATION_DELIVERY_RESERVATION_MS).toISOString();
       let previousDelivery = null;
       let reservedTimestamp;
       if (isResend) {
@@ -848,9 +854,9 @@ export default async function handler(request, response) {
           sentTo: bundle.quotation.sent_to,
           providerId: bundle.quotation.email_provider_id
         };
-        const locked = await portalServiceJson(`/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&status=eq.sent&sent_at=eq.${encodeURIComponent(previousSentAt)}`, {
+        const locked = await portalServiceJson(`${deliveryPath}&sent_at=eq.${encodeURIComponent(previousSentAt)}`, {
           method: 'PATCH', headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({ sent_at: deliveryReservationAt })
+          body: JSON.stringify({ sent_at:deliveryReservationAt, delivery_reservation_until:reservationUntil })
         }, session);
         if (!locked[0]) return json(response, 409, { error: 'This quotation is already being resent. Refresh before trying again.' });
         reservedTimestamp = locked[0].sent_at;
@@ -862,29 +868,32 @@ export default async function handler(request, response) {
           bank_account_name: bundle.settings.bank_account_name, bank_account_number: bundle.settings.bank_account_number,
           default_terms: bundle.settings.default_terms, tax_enabled: bundle.settings.tax_enabled
         };
-        const locked = await portalServiceJson(`/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&status=eq.draft&sent_at=is.null&approved_at=is.null`, {
+        const locked = await portalServiceJson(`${deliveryPath}&sent_at=is.null&approved_at=is.null`, {
           method: 'PATCH', headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({ company_snapshot: companySnapshot, approved_by:session.user.id, approved_at:deliveryReservationAt })
+          body: JSON.stringify({ company_snapshot:companySnapshot, approved_by:session.user.id, approved_at:deliveryReservationAt, delivery_reservation_until:reservationUntil })
         }, session);
         if (!locked[0]) return json(response, 409, { error: 'This quotation is already being processed. Refresh before trying again.' });
         reservedTimestamp = locked[0].approved_at;
       }
+      const deliveryFilter = isResend
+        ? `sent_at=eq.${encodeURIComponent(reservedTimestamp)}`
+        : `sent_at=is.null&approved_at=eq.${encodeURIComponent(reservedTimestamp)}`;
+      const reservedPath = `${deliveryPath}&${deliveryFilter}`;
       const rollbackDelivery = async () => {
-        if (isResend) {
-          await portalServiceJson(`/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&sent_at=eq.${encodeURIComponent(deliveryReservationAt)}`, {
-            method:'PATCH', headers:{Prefer:'return=minimal'},
-            body:JSON.stringify({ sent_at:previousDelivery.sentAt, sent_to:previousDelivery.sentTo, email_provider_id:previousDelivery.providerId })
-          }, session).catch(()=>{});
-          return;
-        }
-        await portalServiceJson(`/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&sent_at=is.null&approved_at=eq.${encodeURIComponent(deliveryReservationAt)}`, {
-          method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({approved_by:null,approved_at:null})
+        const original = isResend
+          ? { sent_at:previousDelivery.sentAt, sent_to:previousDelivery.sentTo, email_provider_id:previousDelivery.providerId }
+          : { approved_by:null, approved_at:null };
+        await portalServiceJson(reservedPath, {
+          method:'PATCH', headers:{Prefer:'return=minimal'},
+          body:JSON.stringify({ ...original, delivery_reservation_until:null })
         }, session).catch(()=>{});
       };
       bundle = await quotationBundle(id, session);
       // Compare the database representations so equivalent UTC timestamp formats match.
       const currentReservation = isResend ? bundle?.quotation?.sent_at : bundle?.quotation?.approved_at;
-      const reserved = Boolean(reservedTimestamp) && currentReservation === reservedTimestamp;
+      const reserved = Boolean(reservedTimestamp) && currentReservation === reservedTimestamp
+        && bundle.quotation.status === expectedStatus && !bundle.quotation.archived_at
+        && Date.parse(bundle.quotation.delivery_reservation_until) === Date.parse(reservationUntil);
       const storedRecipient = bounded(bundle?.quotation?.customer_snapshot?.email, 254).toLowerCase();
       if (!reserved || storedRecipient !== recipientEmail) {
         await rollbackDelivery();
@@ -893,9 +902,14 @@ export default async function handler(request, response) {
       bundle.quotation.status = 'sent';
       const pdf = buildQuotationPdf(bundle);
       const email = quotationEmail(bundle);
+      if (Date.now() + QUOTATION_DELIVERY_TIMEOUT_MS >= Date.parse(reservationUntil)) {
+        await rollbackDelivery();
+        return json(response, 409, { error:'This delivery reservation expired. Reload before trying again.' });
+      }
       let delivery;
       try {
         delivery = await fetch('https://api.resend.com/emails', {
+          signal: AbortSignal.timeout(QUOTATION_DELIVERY_TIMEOUT_MS),
           method: 'POST', headers: {
             Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
             'Content-Type': 'application/json',
@@ -920,12 +934,13 @@ export default async function handler(request, response) {
       }
       const deliveryBody = await delivery.json().catch(() => ({}));
       const sentAt = new Date().toISOString();
-      const deliveryFilter = isResend
-        ? `sent_at=eq.${encodeURIComponent(deliveryReservationAt)}`
-        : `sent_at=is.null&approved_at=eq.${encodeURIComponent(deliveryReservationAt)}`;
-      const updated = await portalServiceJson(`/rest/v1/quotations?id=eq.${encodeURIComponent(id)}&${deliveryFilter}`, {
+      const updated = await portalServiceJson(reservedPath, {
         method: 'PATCH', headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({ status:'sent', sent_at:sentAt, sent_to:recipientEmail, email_provider_id:bounded(deliveryBody.id, 120) || null })
+        body: JSON.stringify({
+          ...(!isResend && { status:'sent' }),
+          sent_at:sentAt, sent_to:recipientEmail,
+          email_provider_id:bounded(deliveryBody.id, 120) || null, delivery_reservation_until:null
+        })
       }, session);
       if (!updated[0]) return json(response, 409, { error: 'The email was delivered, but another session updated this quotation. Check its audit history before retrying.' });
       await auditSupplemental(session, isResend ? 'resend' : 'approve_and_send', 'quotations', id, bundle.quotation.quotation_number, {
@@ -964,8 +979,16 @@ export default async function handler(request, response) {
       const payload = { archived_at:archivedAt, archived_by:session.user.id, archive_reason:reason };
       if (kind === 'invoice' && record.status !== 'cancelled') payload.status = 'cancelled';
       if (kind === 'quotation' && !['cancelled','converted_to_invoice'].includes(record.status)) payload.status = 'cancelled';
-      const rows = await portalServiceJson(`/rest/v1/${definition.table}?id=eq.${encodeURIComponent(id)}&archived_at=is.null`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify(payload) }, session);
-      if (!rows[0]) return json(response, 409, { error:'The record changed in another session. Reload before trying again.' });
+      const statusFilter = kind === 'request' ? '' : `&status=eq.${encodeURIComponent(record.status)}`;
+      const unpaidFilter = kind === 'invoice' ? '&amount_paid=eq.0' : '';
+      const idleDeliveryFilter = kind === 'quotation'
+        ? `&or=(delivery_reservation_until.is.null,delivery_reservation_until.lt.${encodeURIComponent(archivedAt)})`
+        : '';
+      const rows = await portalServiceJson(`/rest/v1/${definition.table}?id=eq.${encodeURIComponent(id)}&archived_at=is.null${statusFilter}${unpaidFilter}${idleDeliveryFilter}`, { method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify(payload) }, session);
+      if (!rows[0]) return json(response, 409, {
+        error:kind === 'quotation' ? 'The quotation changed or delivery is in progress. Reload before trying again.'
+          : 'The record changed in another session. Reload before trying again.'
+      });
       await auditSupplemental(session, 'archive', definition.table, id, record[definition.number], { reason, previousStatus:record.status || null, archivedAt });
       return json(response, 200, { archived:true });
     }
@@ -975,7 +998,7 @@ export default async function handler(request, response) {
       const body=await readBody(request); const id=bounded(body.id,80); const kind=bounded(body.kind,20); const nextStatus=bounded(body.status,30);
       if(!/^[0-9a-f-]{36}$/i.test(id)||!['quotation','invoice'].includes(kind)) return json(response,400,{error:'Invalid document status update.'});
       const table=kind==='quotation'?'quotations':'invoices';
-      const existing=await restJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&select=*&limit=1`,{},session.accessToken); const current=existing[0];
+      const existing=await restJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&archived_at=is.null&select=*&limit=1`,{},session.accessToken); const current=existing[0];
       if(!current) return json(response,404,{error:'Document was not found.'});
       const permitted = kind==='quotation'
         ? current.status==='sent' && ['accepted','rejected','expired','cancelled'].includes(nextStatus)
@@ -983,8 +1006,8 @@ export default async function handler(request, response) {
       if(!permitted) return json(response,409,{error:'This status change is not permitted by the accounting workflow.'});
       const issuingInvoice = kind === 'invoice' && nextStatus === 'unpaid';
       const status = issuingInvoice ? unpaidInvoiceStatus(current.due_date) : nextStatus;
-      const dueDateFilter = issuingInvoice ? `&due_date=eq.${encodeURIComponent(current.due_date)}&archived_at=is.null` : '';
-      const rows=await portalServiceJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(current.status)}${dueDateFilter}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status})},session);
+      const dueDateFilter = issuingInvoice ? `&due_date=eq.${encodeURIComponent(current.due_date)}` : '';
+      const rows=await portalServiceJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(current.status)}&archived_at=is.null${dueDateFilter}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status})},session);
       if(!rows[0]) return json(response,409,{error:'The document changed in another session. Reload before trying again.'});
       await auditSupplemental(session,'status_change',table,id,kind==='quotation'?rows[0].quotation_number:rows[0].invoice_number,{from:current.status,to:status});
       return json(response,200,{document:rows[0]});
@@ -1057,14 +1080,19 @@ export default async function handler(request, response) {
       const storedById = new Map(storedItems.map(item => [item.id, item]));
       const updates = []; const seen = new Set();
       for (const input of body.items) {
-        const id = bounded(input.id, 80); const stored = storedById.get(id);
+        const id = bounded(input?.id, 80); const stored = storedById.get(id);
+        if (!stored) return json(response, 400, { error:'Submit serial numbers once for every invoice item.' });
+        storedById.delete(id);
         const serialNumbers = Array.isArray(input.serialNumbers) ? input.serialNumbers.map(serial => bounded(serial, 120)).filter(Boolean) : [];
-        if (!stored || serialNumbers.length > Math.floor(Number(stored.quantity))) return json(response, 400, { error:'Serial numbers cannot exceed the related whole-item quantity.' });
+        if (serialNumbers.length > Math.floor(Number(stored.quantity))) return json(response, 400, { error:'Serial numbers cannot exceed the related whole-item quantity.' });
         for (const serial of serialNumbers) { const key=serial.toLowerCase(); if (seen.has(key)) return json(response, 400, { error:`Serial number ${serial} is entered more than once.` }); seen.add(key); }
         updates.push({ id, serialNumbers });
       }
-      if (updates.length !== storedItems.length) return json(response, 400, { error:'Serial numbers must be submitted for every invoice item.' });
-      await Promise.all(updates.map(update => portalServiceJson(`/rest/v1/invoice_items?id=eq.${encodeURIComponent(update.id)}&invoice_id=eq.${encodeURIComponent(invoiceId)}`, { method:'PATCH', headers:{Prefer:'return=minimal'}, body:JSON.stringify({serial_numbers:update.serialNumbers}) }, session)));
+      if (storedById.size) return json(response, 400, { error:'Serial numbers must be submitted for every invoice item.' });
+      const updated = await portalServiceJson('/rest/v1/rpc/update_invoice_serials', {
+        method:'POST', body:JSON.stringify({ p_invoice_id:invoiceId, p_items:updates })
+      }, session);
+      if (updated !== true) return json(response, 409, { error:'The invoice changed before serial numbers could be saved. Reload and try again.' });
       await auditSupplemental(session,'update','invoice_items',invoiceId,invoice.invoice_number,{serialNumbersUpdated:true,itemCount:updates.length});
       return json(response, 200, { updated:true });
     }
@@ -1173,7 +1201,10 @@ export default async function handler(request, response) {
     }
 
     return json(response, 405, { error: 'Method not allowed.' }, { Allow: 'GET, POST' });
-  } catch {
+  } catch (error) {
+    if (error.message === 'database' && error.cause === 'P1001') {
+      return json(response, 409, { error:'This payment proof is already reserved. Upload a new file and try again.' });
+    }
     return json(response, 500, { error: 'The secure service is temporarily unavailable.' });
   }
 }
