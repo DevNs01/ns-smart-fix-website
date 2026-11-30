@@ -7,6 +7,8 @@ const REFRESH_COOKIE = 'ns_admin_refresh';
 const MAX_BODY_BYTES = 32 * 1024;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_LIMIT = 8;
+const EDITABLE_INVOICE_STATUSES = ['draft', 'unpaid', 'partially_paid', 'overdue'];
+const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur' });
 export const QUOTATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 const ADMIN_REDIRECT_URL = 'https://nssmartfixsolution.com/admin';
 
@@ -201,6 +203,16 @@ function bounded(value, maximum = 500) {
 
 function validDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
+}
+
+function validInvoiceDate(value) {
+  if (typeof value !== 'string' || !validDate(value) || value.startsWith('0000-')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function unpaidInvoiceStatus(dueDate) {
+  return dueDate < businessDate.format(new Date()) ? 'overdue' : 'unpaid';
 }
 
 function workerBankKey(secret = process.env.WORKER_BANK_ENCRYPTION_KEY) {
@@ -472,7 +484,7 @@ export default async function handler(request, response) {
         restJson('/rest/v1/business_costs?select=id,status,total_amount,balance&order=created_at.desc&limit=1000', {}, session.accessToken),
         restJson('/rest/v1/outgoing_payments?select=id,cost_id,cash_account_id,amount,payment_date,created_at&order=created_at.desc&limit=1000', {}, session.accessToken)
       ]);
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur' }).format(new Date());
+      const today = businessDate.format(new Date());
       const month = today.slice(0, 7);
       const overdue = invoices.filter(item => Number(item.balance) > 0 && item.due_date < today && !['paid','cancelled','void'].includes(item.status));
       const draftInvoices = invoices.filter(item => item.status === 'draft');
@@ -969,9 +981,12 @@ export default async function handler(request, response) {
         ? current.status==='sent' && ['accepted','rejected','expired','cancelled'].includes(nextStatus)
         : (current.status==='draft' && ['unpaid','cancelled'].includes(nextStatus)) || (current.status==='unpaid' && nextStatus==='cancelled' && Number(current.amount_paid||0)===0);
       if(!permitted) return json(response,409,{error:'This status change is not permitted by the accounting workflow.'});
-      const rows=await portalServiceJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(current.status)}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status:nextStatus})},session);
+      const issuingInvoice = kind === 'invoice' && nextStatus === 'unpaid';
+      const status = issuingInvoice ? unpaidInvoiceStatus(current.due_date) : nextStatus;
+      const dueDateFilter = issuingInvoice ? `&due_date=eq.${encodeURIComponent(current.due_date)}&archived_at=is.null` : '';
+      const rows=await portalServiceJson(`/rest/v1/${table}?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(current.status)}${dueDateFilter}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({status})},session);
       if(!rows[0]) return json(response,409,{error:'The document changed in another session. Reload before trying again.'});
-      await auditSupplemental(session,'status_change',table,id,kind==='quotation'?rows[0].quotation_number:rows[0].invoice_number,{from:current.status,to:nextStatus});
+      await auditSupplemental(session,'status_change',table,id,kind==='quotation'?rows[0].quotation_number:rows[0].invoice_number,{from:current.status,to:status});
       return json(response,200,{document:rows[0]});
     }
 
@@ -993,6 +1008,41 @@ export default async function handler(request, response) {
       ]);
       if (!invoiceRows[0]) return json(response, 404, { error:'Invoice was not found.' });
       return json(response, 200, { invoice:invoiceRows[0], items, payments });
+    }
+
+    if (route === '/invoice-due-date-update' && request.method === 'POST') {
+      const session = await requireSession(request, response); if (!session) return;
+      const { id, dueDate, previousDueDate } = await readBody(request);
+      if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
+          || !validInvoiceDate(dueDate) || !validInvoiceDate(previousDueDate)) {
+        return json(response, 400, { error:'Select a valid invoice and due date.' });
+      }
+
+      const path = `/rest/v1/invoices?id=eq.${encodeURIComponent(id)}&archived_at=is.null`;
+      const [invoice] = await restJson(`${path}&select=id,invoice_number,invoice_date,due_date,status&limit=1`, {}, session.accessToken);
+      if (!invoice) return json(response, 404, { error:'Invoice was not found.' });
+      if (!EDITABLE_INVOICE_STATUSES.includes(invoice.status)) {
+        return json(response, 409, { error:'The due date is locked for this invoice.' });
+      }
+      if (dueDate < invoice.invoice_date) {
+        return json(response, 400, { error:'The due date must be on or after the invoice date.' });
+      }
+      if (invoice.due_date === dueDate) {
+        return json(response, 200, { invoice:{ id:invoice.id, due_date:invoice.due_date, status:invoice.status } });
+      }
+
+      const conflict = 'The invoice changed in another session. Reopen the preview before trying again.';
+      if (invoice.due_date !== previousDueDate) return json(response, 409, { error:conflict });
+      const status = ['unpaid', 'overdue'].includes(invoice.status) ? unpaidInvoiceStatus(dueDate) : invoice.status;
+      const [updated] = await portalServiceJson(
+        `${path}&status=eq.${invoice.status}&due_date=eq.${previousDueDate}&select=id,due_date,status`,
+        { method:'PATCH', headers:{ Prefer:'return=representation' }, body:JSON.stringify({ due_date:dueDate, status }) },
+        session
+      );
+      if (!updated) return json(response, 409, { error:conflict });
+
+      await auditSupplemental(session, 'update_due_date', 'invoices', invoice.id, invoice.invoice_number, { previousDueDate, dueDate });
+      return json(response, 200, { invoice:updated });
     }
 
     if (route === '/invoice-serials-update' && request.method === 'POST') {

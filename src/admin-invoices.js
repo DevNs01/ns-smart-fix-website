@@ -1,5 +1,6 @@
 import { icon } from './admin-icons.js';
 
+const EDITABLE_INVOICE_STATUSES = ['draft', 'unpaid', 'partially_paid', 'overdue'];
 const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 const money = value => `RM ${Number(value || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const amount = value => Number(value || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -57,15 +58,39 @@ function paymentDialog(invoice, cashAccounts = []) {
 }
 
 function serialDialog(detail) {
-  const editable = ['draft','unpaid','partially_paid','overdue'].includes(detail.invoice.status);
+  const editable = EDITABLE_INVOICE_STATUSES.includes(detail.invoice.status);
   return `<dialog id="serial-dialog" class="admin-dialog wide"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><span class="eyebrow">ASSET IDENTIFICATION</span><h2>Manage serial numbers</h2><p class="muted">${esc(detail.invoice.invoice_number)} · Add one serial number per line beneath its invoice item.</p><form id="serial-form" class="admin-form">${detail.items.map(item=>`<fieldset class="serial-item"><legend>${esc(item.description)}</legend><p class="field-help">Quantity: ${esc(item.quantity)} · Maximum ${Math.floor(Number(item.quantity))} serial number(s)</p><textarea data-item-id="${esc(item.id)}" data-maximum="${Math.floor(Number(item.quantity))}" rows="${Math.min(8,Math.max(3,Math.floor(Number(item.quantity))))}" placeholder="One serial number per line"${editable?'':' disabled'}>${esc((item.serial_numbers||[]).join('\n'))}</textarea></fieldset>`).join('')}<div id="serial-message" class="form-error" role="alert" hidden></div>${editable?'<button class="primary-button" type="submit">Save serial numbers</button>':'<p class="inline-message">Serial numbers are locked because this invoice is final.</p>'}</form></dialog>`;
+}
+
+function invoiceSummary(invoice) {
+  const hasBalance = Number(invoice.balance) > 0;
+  const dueDateEditor = EDITABLE_INVOICE_STATUSES.includes(invoice.status) ? `
+    <details class="invoice-due-date-editor">
+      <summary class="record-link">Edit due date</summary>
+      <form class="admin-form" data-due-date-form>
+        <label>New due date<input name="dueDate" type="date" min="${esc(invoice.invoice_date)}" value="${esc(invoice.due_date)}" required></label>
+        <p class="form-error" role="alert" hidden></p>
+        <button class="primary-button compact" type="submit">Save due date</button>
+      </form>
+    </details>
+    <p class="invoice-due-date-confirmation" role="status"></p>` : '';
+  return `<section class="invoice-detail-card invoice-summary-card">
+    <h3><span class="section-icon">${icon('invoice')}</span>Invoice Summary</h3>
+    <dl>
+      <dt>Invoice date</dt><dd>${displayDate(invoice.invoice_date)}</dd>
+      <dt>Due date</dt><dd data-invoice-due-date>${displayDate(invoice.due_date)}</dd>
+      <dt>Total amount</dt><dd>${money(invoice.grand_total)}</dd>
+      <dt>Paid amount</dt><dd>${money(invoice.amount_paid)}</dd>
+      <dt class="balance-label">Balance due</dt><dd class="invoice-balance ${hasBalance ? 'balance-due' : 'balance-settled'}"><strong>${money(invoice.balance)}</strong><span>${hasBalance ? 'Payment remaining' : 'Fully settled'}</span></dd>
+    </dl>
+    ${dueDateEditor}
+  </section>`;
 }
 
 function invoiceDetail(detail) {
   const { invoice, items, payments } = detail; const c=invoice.customer_snapshot||{};
   const statusLabel=invoice.status.replaceAll('_',' ');
-  const balanceTone=Number(invoice.balance)>0?'balance-due':'balance-settled';
-  return `<header class="invoice-detail-heading"><div><span class="eyebrow">INVOICE RECORD</span><h2 id="invoice-detail-title">${esc(invoice.invoice_number)}</h2><p>${esc(invoice.project_title||invoice.description||'Invoice details')}</p></div><span class="status ${esc(invoice.status)}">${invoice.status==='paid'?icon('check'):''}${esc(statusLabel)}</span></header><div class="invoice-detail-grid"><section class="invoice-detail-card"><h3><span class="section-icon">${icon('customer')}</span>Customer Details</h3><dl><dt>Name</dt><dd>${esc(c.name||'—')}</dd><dt>Contact person</dt><dd>${esc(c.contact_person||'—')}</dd><dt>Email address</dt><dd class="breakable">${esc(c.email||'—')}</dd><dt>Phone number</dt><dd>${esc(c.phone||'—')}</dd><dt>Full address</dt><dd class="breakable">${esc(c.billing_address||c.service_address||'—')}</dd></dl></section><section class="invoice-detail-card invoice-summary-card"><h3><span class="section-icon">${icon('invoice')}</span>Invoice Summary</h3><dl><dt>Invoice date</dt><dd>${displayDate(invoice.invoice_date)}</dd><dt>Due date</dt><dd>${displayDate(invoice.due_date)}</dd><dt>Total amount</dt><dd>${money(invoice.grand_total)}</dd><dt>Paid amount</dt><dd>${money(invoice.amount_paid)}</dd><dt class="balance-label">Balance due</dt><dd class="invoice-balance ${balanceTone}"><strong>${money(invoice.balance)}</strong><span>${Number(invoice.balance)>0?'Payment remaining':'Fully settled'}</span></dd></dl></section></div><section class="invoice-detail-section"><h3>Items</h3><div class="table-wrap"><table class="data-table detail-table"><thead><tr><th>Description</th><th>Serial numbers</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>${items.map(i=>`<tr><td class="item-description">${esc(i.description)}</td><td>${(i.serial_numbers||[]).length?`<ul class="serial-list">${i.serial_numbers.map(serial=>`<li>${esc(serial)}</li>`).join('')}</ul>`:'—'}</td><td class="numeric-cell">${esc(i.quantity)}</td><td class="numeric-cell">${money(i.unit_price)}</td><td class="numeric-cell">${money(i.line_total)}</td></tr>`).join('')}</tbody></table></div></section><section class="invoice-detail-section"><h3>Payment History</h3>${payments.length?`<div class="payment-history">${payments.map(p=>{const paymentStatus=p.status||'completed';return `<article><span class="payment-success">${icon('check')}<span class="visually-hidden">Payment ${esc(paymentStatus)}</span></span><div><strong>${money(p.amount)}</strong><span>Paid on ${displayDate(p.payment_date)} · ${esc(p.payment_method.replaceAll('_',' '))}</span><small class="payment-state">${esc(paymentStatus)}</small></div><a class="secondary-button compact proof-action" href="/api/admin-auth?action=payment-proof&amp;id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="View payment proof">${icon('eye')}<span>View Proof</span></a></article>`;}).join('')}</div>`:'<p class="muted empty-payment">No payment has been recorded for this invoice.</p>'}</section>`;
+  return `<header class="invoice-detail-heading"><div><span class="eyebrow">INVOICE RECORD</span><h2 id="invoice-detail-title">${esc(invoice.invoice_number)}</h2><p>${esc(invoice.project_title||invoice.description||'Invoice details')}</p></div><span class="status ${esc(invoice.status)}">${invoice.status==='paid'?icon('check'):''}${esc(statusLabel)}</span></header><div class="invoice-detail-grid"><section class="invoice-detail-card"><h3><span class="section-icon">${icon('customer')}</span>Customer Details</h3><dl><dt>Name</dt><dd>${esc(c.name||'—')}</dd><dt>Contact person</dt><dd>${esc(c.contact_person||'—')}</dd><dt>Email address</dt><dd class="breakable">${esc(c.email||'—')}</dd><dt>Phone number</dt><dd>${esc(c.phone||'—')}</dd><dt>Full address</dt><dd class="breakable">${esc(c.billing_address||c.service_address||'—')}</dd></dl></section>${invoiceSummary(invoice)}</div><section class="invoice-detail-section"><h3>Items</h3><div class="table-wrap"><table class="data-table detail-table"><thead><tr><th>Description</th><th>Serial numbers</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>${items.map(i=>`<tr><td class="item-description">${esc(i.description)}</td><td>${(i.serial_numbers||[]).length?`<ul class="serial-list">${i.serial_numbers.map(serial=>`<li>${esc(serial)}</li>`).join('')}</ul>`:'—'}</td><td class="numeric-cell">${esc(i.quantity)}</td><td class="numeric-cell">${money(i.unit_price)}</td><td class="numeric-cell">${money(i.line_total)}</td></tr>`).join('')}</tbody></table></div></section><section class="invoice-detail-section"><h3>Payment History</h3>${payments.length?`<div class="payment-history">${payments.map(p=>{const paymentStatus=p.status||'completed';return `<article><span class="payment-success">${icon('check')}<span class="visually-hidden">Payment ${esc(paymentStatus)}</span></span><div><strong>${money(p.amount)}</strong><span>Paid on ${displayDate(p.payment_date)} · ${esc(p.payment_method.replaceAll('_',' '))}</span><small class="payment-state">${esc(paymentStatus)}</small></div><a class="secondary-button compact proof-action" href="/api/admin-auth?action=payment-proof&amp;id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener" title="View payment proof">${icon('eye')}<span>View Proof</span></a></article>`;}).join('')}</div>`:'<p class="muted empty-payment">No payment has been recorded for this invoice.</p>'}</section>`;
 }
 
 function calculate(form) {
@@ -84,13 +109,13 @@ function calculate(form) {
   document.getElementById('invoice-total').textContent = money(total);
 }
 
-export async function renderInvoices(api) {
+export async function renderInvoices(api, { editDueDateFor } = {}) {
   const content = document.getElementById('portal-content');
   content.setAttribute('aria-busy','true');
   content.innerHTML = `<section class="empty-state module-loading" role="status"><span class="empty-icon spinning">${icon('loader')}</span><h1>Loading invoices</h1><p>Retrieving the latest secure invoice records.</p></section>`;
   try {
     const data = await api('invoices');
-    const showList = () => {
+    const showList = async () => {
       content.innerHTML = invoiceList(data.invoices || [], data.acceptedQuotations || [], data.sentQuotations || []);
       let invoicePage = 1;
       const invoicePageSize = 10;
@@ -137,7 +162,72 @@ export async function renderInvoices(api) {
       content.onkeydown=event=>{if(event.key==='Escape'){const open=document.querySelector('.row-menu[open]');if(open){event.preventDefault();open.removeAttribute('open');open.querySelector('summary')?.focus();}}};
       const showMessage = message => { const out=document.getElementById('document-message'); if(out) out.textContent=message; };
       document.querySelectorAll('.issue-invoice').forEach(button=>button.addEventListener('click',async()=>{if(!window.confirm('Issue this invoice and make it available for payment?'))return;button.disabled=true;try{await api('document-status',{method:'POST',body:JSON.stringify({id:button.dataset.id,kind:'invoice',status:'unpaid'})});await renderInvoices(api);}catch(error){button.disabled=false;showMessage(error.message);}}));
-      document.querySelectorAll('.invoice-detail').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{const detail=await api(`invoice-detail&id=${encodeURIComponent(button.dataset.id)}`);document.body.insertAdjacentHTML('beforeend',`<dialog id="invoice-detail-dialog" class="admin-dialog wide invoice-detail-dialog" aria-labelledby="invoice-detail-title"><form method="dialog"><button class="dialog-close" aria-label="Close invoice preview" title="Close">${icon('close')}</button></form>${invoiceDetail(detail)}</dialog>`);const dialog=document.getElementById('invoice-detail-dialog');dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();}catch(error){showMessage(error.message);}finally{button.disabled=false;}}));
+      async function openInvoiceDetail(id, editDueDate = false) {
+        try {
+          const detail = await api(`invoice-detail&id=${encodeURIComponent(id)}`);
+          if (document.getElementById('invoice-detail-dialog')) return;
+          document.body.insertAdjacentHTML('beforeend', `<dialog id="invoice-detail-dialog" class="admin-dialog wide invoice-detail-dialog" aria-labelledby="invoice-detail-title"><form method="dialog"><button class="dialog-close" aria-label="Close invoice preview" title="Close">${icon('close')}</button></form>${invoiceDetail(detail)}</dialog>`);
+          const dialog = document.getElementById('invoice-detail-dialog');
+          const form = dialog.querySelector('[data-due-date-form]');
+          dialog.addEventListener('close', () => dialog.remove());
+          dialog.showModal();
+          if (!form) return;
+
+          const editor = form.closest('details');
+          const dateField = form.elements.dueDate;
+          if (editDueDate) {
+            editor.open = true;
+            dateField.focus();
+          }
+          const submit = form.querySelector('[type=submit]');
+          const errorMessage = form.querySelector('[role=alert]');
+          const confirmation = dialog.querySelector('.invoice-due-date-confirmation');
+          form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            errorMessage.hidden = true;
+            confirmation.textContent = '';
+            submit.disabled = true;
+            try {
+              const { invoice } = await api('invoice-due-date-update', {
+                method:'POST',
+                body:JSON.stringify({ id, dueDate:dateField.value, previousDueDate:detail.invoice.due_date })
+              });
+              Object.assign(detail.invoice, invoice);
+              const listedInvoice = data.invoices.find(item => item.id === id);
+              if (listedInvoice) Object.assign(listedInvoice, invoice);
+              dialog.querySelector('[data-invoice-due-date]').textContent = displayDate(invoice.due_date);
+              const updateStatus = badge => {
+                badge.className = `status ${invoice.status}`;
+                badge.textContent = invoice.status.replaceAll('_', ' ');
+              };
+              updateStatus(dialog.querySelector('.invoice-detail-heading .status'));
+              const row = invoiceRows.find(item => item.querySelector('.invoice-detail')?.dataset.id === id);
+              if (row) {
+                row.dataset.status = invoice.status;
+                updateStatus(row.querySelector('.status'));
+                applyInvoiceFilters();
+              }
+              dateField.value = invoice.due_date;
+              editor.open = false;
+              confirmation.textContent = 'Due date saved.';
+              editor.querySelector('summary').focus();
+            } catch (error) {
+              errorMessage.textContent = error.message;
+              errorMessage.hidden = false;
+            } finally {
+              submit.disabled = false;
+            }
+          });
+        } catch (error) {
+          showMessage(error.message);
+        }
+      }
+      document.querySelectorAll('.invoice-detail').forEach(button => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await openInvoiceDetail(button.dataset.id); }
+        finally { button.disabled = false; }
+      }));
       document.querySelectorAll('.manage-serials').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{const detail=await api(`invoice-detail&id=${encodeURIComponent(button.dataset.id)}`);document.body.insertAdjacentHTML('beforeend',serialDialog(detail));const dialog=document.getElementById('serial-dialog');dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();const form=document.getElementById('serial-form');form.addEventListener('submit',async event=>{event.preventDefault();const message=document.getElementById('serial-message');const items=[...form.querySelectorAll('[data-item-id]')].map(field=>({id:field.dataset.itemId,serialNumbers:field.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean),maximum:Number(field.dataset.maximum)}));const allSerials=items.flatMap(item=>item.serialNumbers);const duplicate=allSerials.find((serial,index)=>allSerials.findIndex(value=>value.toLowerCase()===serial.toLowerCase())!==index);const excessive=items.find(item=>item.serialNumbers.length>item.maximum);if(duplicate||excessive){message.textContent=duplicate?`Serial number ${duplicate} is entered more than once.`:`An item has more serial numbers than its quantity (${excessive.maximum}).`;message.hidden=false;return;}const submit=form.querySelector('[type=submit]');submit.disabled=true;try{await api('invoice-serials-update',{method:'POST',body:JSON.stringify({invoiceId:detail.invoice.id,items:items.map(({id,serialNumbers})=>({id,serialNumbers}))})});dialog.close();showMessage('Serial numbers saved and added to the invoice PDF.');}catch(error){message.textContent=error.message;message.hidden=false;submit.disabled=false;}});}catch(error){showMessage(error.message);}finally{button.disabled=false;}}));
       document.querySelectorAll('.record-payment').forEach(button=>button.addEventListener('click',()=>{const invoice=(data.invoices||[]).find(i=>i.id===button.dataset.id);document.body.insertAdjacentHTML('beforeend',paymentDialog(invoice,data.cashAccounts||[]));const dialog=document.getElementById('payment-dialog');dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();const form=document.getElementById('invoice-payment-form');form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;const submit=form.querySelector('[type=submit]');const message=document.getElementById('payment-message');const fields=new FormData(form);const proof=fields.get('proof');submit.disabled=true;submit.textContent='Uploading proof…';message.hidden=true;try{if(!(proof instanceof File)||!proof.size)throw new Error('Payment proof is required.');const signed=await api('payment-proof-upload-url',{method:'POST',body:JSON.stringify({invoiceId:invoice.id,fileName:proof.name,mimeType:proof.type,size:proof.size})});const upload=await fetch(signed.uploadUrl,{method:'PUT',headers:{'Content-Type':proof.type,apikey:signed.uploadKey},body:proof});if(!upload.ok){const problem=await upload.json().catch(()=>null);throw new Error(problem?.message||problem?.error||'Payment proof upload failed. Please try again.');}submit.textContent='Recording payment…';await api('payment-create',{method:'POST',body:JSON.stringify({invoiceId:invoice.id,cashAccountId:fields.get('cashAccountId'),paymentDate:fields.get('paymentDate'),amount:fields.get('amount'),paymentMethod:fields.get('paymentMethod'),reference:fields.get('reference'),notes:fields.get('notes'),proofPath:signed.path})});dialog.close();await renderInvoices(api);}catch(error){message.textContent=error.message;message.hidden=false;submit.disabled=false;submit.textContent='Verify proof & record payment';}});}));
       document.querySelectorAll('.quotation-decision').forEach(button => button.addEventListener('click', async () => {
@@ -148,11 +238,15 @@ export async function renderInvoices(api) {
         catch (error) { button.disabled = false; const out=document.getElementById('document-message'); if(out)out.textContent=error.message; }
       }));
       document.querySelectorAll('.convert-accepted').forEach(button => button.addEventListener('click', async () => {
-        if (!window.confirm('Create one draft invoice from this accepted quotation? Customer, items and agreed totals will be copied.')) return;
+        if (!window.confirm('Create a draft invoice from this accepted quotation? You can choose the due date before issuing it.')) return;
         button.disabled = true; button.textContent = 'Creating…';
-        try { await api('quotation-convert', { method:'POST', body:JSON.stringify({ id:button.dataset.id, confirmed:true }) }); await renderInvoices(api); }
+        try {
+          const { invoice } = await api('quotation-convert', { method:'POST', body:JSON.stringify({ id:button.dataset.id, confirmed:true }) });
+          await renderInvoices(api, { editDueDateFor:invoice.id });
+        }
         catch (error) { button.disabled = false; button.textContent = 'Create Invoice'; const out=document.getElementById('document-message'); if(out)out.textContent=error.message; }
       }));
+      if (editDueDateFor) await openInvoiceDetail(editDueDateFor, true);
     };
     const showForm = () => {
       content.innerHTML = invoiceForm(data.settings || {}, data.customers || []);
@@ -194,7 +288,7 @@ export async function renderInvoices(api) {
       });
       calculate(form);
     };
-    showList();
+    await showList();
   } catch (error) {
     content.setAttribute('aria-busy','false');
     content.innerHTML = `<section class="empty-state module-error" role="alert"><span class="empty-icon">${icon('warning')}</span><h1>Invoices unavailable</h1><p>${esc(error.message)}</p><button class="secondary-button" type="button" onclick="window.location.reload()">Try again</button></section>`;
