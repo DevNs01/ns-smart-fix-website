@@ -28,6 +28,7 @@ test('the portal forwards a fresh CAPTCHA token for both public Auth routes', as
     if (url.pathname === '/rest/v1/rpc/consume_admin_auth_rate_limit') {
       return Response.json([{ allowed:true, remaining:7, retry_after:0 }]);
     }
+    if (url.pathname === '/rest/v1/rpc/portal_session_idle') return Response.json(300000);
     if (url.pathname === '/rest/v1/profiles') return Response.json([profile]);
     if (url.pathname === '/auth/v1/user' && options.method !== 'PUT') return Response.json({ id:profile.id });
     authRequests.push({ path:url.pathname, body:JSON.parse(options.body) });

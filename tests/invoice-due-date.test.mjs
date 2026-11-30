@@ -38,6 +38,7 @@ test('staff can update an invoice due date and regenerate its PDF', async t => {
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ id:actorId, is_active:true, role:'staff' }]);
     }
+    if (url.pathname === '/rest/v1/rpc/portal_session_idle') return Response.json(300000);
     if (url.pathname === '/rest/v1/audit_logs') {
       assert.equal(headers['X-NS-Actor-Id'], actorId);
       audit.push(JSON.parse(options.body));

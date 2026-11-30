@@ -5,8 +5,10 @@ import { icon } from './admin-icons.js';
 import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './admin-ui.js';
 import { mountPortalCaptcha } from './admin-captcha.js';
 import { renderStaffMfa } from './admin-mfa.js';
+import { monitorPortalIdle } from './admin-idle.js';
 
 const root = document.getElementById('admin-app');
+let stopIdleMonitor;
 
 const modules = [
   ['dashboard', 'Dashboard', 'dashboard'], ['customers', 'Customers', 'customers'],
@@ -38,6 +40,9 @@ async function api(action, options = {}) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (result.code === 'mfa_required') window.location.reload();
+    if (result.code === 'session_idle' && stopIdleMonitor && route !== 'session' && route !== 'activity') {
+      renderLogin(result.error);
+    }
     const error = new Error(result.error || 'The secure service is unavailable.');
     error.status = response.status;
     error.data = result;
@@ -47,6 +52,22 @@ async function api(action, options = {}) {
 }
 
 function showStaffSession(auth) {
+  stopIdleMonitor?.();
+  if (!Number.isInteger(auth.idleRemainingMs) || auth.idleRemainingMs <= 0) {
+    renderLogin('Your portal session has ended. Sign in again.');
+    return;
+  }
+  root.hidden = false;
+  stopIdleMonitor = monitorPortalIdle(auth.idleRemainingMs, {
+    checkSession:() => api('session', { signal:AbortSignal.timeout(5000) }),
+    recordActivity:activityAgeMs => api('activity', {
+      method:'POST', body:JSON.stringify({ activityAgeMs }), signal:AbortSignal.timeout(5000)
+    }),
+    lockPortal:locked => { root.hidden = locked; },
+    onExpired:confirmed => renderLogin(confirmed
+      ? 'You were signed out after 5 minutes of inactivity. Sign in again.'
+      : 'Your session could not be confirmed. Sign in again.')
+  });
   if (auth.mfaRequired !== false) {
     renderStaffMfa(root, auth, { api, onVerified:showStaffSession, onExpired:() => renderLogin('Please sign in again.') });
     wireSignOut();
@@ -56,6 +77,9 @@ function showStaffSession(auth) {
 }
 
 function renderLogin(message = '') {
+  stopIdleMonitor?.();
+  stopIdleMonitor = undefined;
+  root.hidden = false;
   root.innerHTML = `
     <main class="login-page">
       <section class="login-brand" aria-label="NS Smart Fix Solution staff portal">
@@ -392,8 +416,8 @@ async function start() {
   try {
     const session = await api('session');
     showStaffSession(session);
-  } catch {
-    renderLogin();
+  } catch (error) {
+    renderLogin(error.data?.code === 'session_idle' ? error.message : '');
   }
 }
 

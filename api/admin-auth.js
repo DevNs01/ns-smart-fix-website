@@ -15,6 +15,7 @@ const QUOTATION_DELIVERY_RESERVATION_MS = 60 * 1000;
 const ADMIN_REDIRECT_URL = 'https://nssmartfixsolution.com/admin';
 const CAPTCHA_ERROR = 'Complete the security check and try again.';
 const MFA_ERROR = 'Verify your authenticator code to continue.';
+const IDLE_ERROR = 'Your portal session has ended. Sign in again.';
 const AUTH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(response, status, body, headers = {}) {
@@ -185,16 +186,37 @@ async function authErrorCode(response) {
 }
 
 // Only call this after Supabase validates the token or issues it directly.
-function isMfaToken(accessToken, userId) {
-  if (typeof accessToken !== 'string') return false;
+function staffTokenClaims(accessToken, userId) {
+  if (typeof accessToken !== 'string') return null;
   const parts = accessToken.split('.');
-  if (parts.length !== 3 || !parts[1]) return false;
+  if (parts.length !== 3 || !parts[1]) return null;
   try {
     const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-    return claims?.sub === userId && claims?.aal === 'aal2';
+    return claims?.sub === userId && AUTH_ID.test(claims?.session_id) ? claims : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function isMfaToken(accessToken, userId) {
+  return staffTokenClaims(accessToken, userId)?.aal === 'aal2';
+}
+
+async function portalSessionIdle(accessToken, userId, action, activityAgeMs = 0) {
+  const claims = staffTokenClaims(accessToken, userId);
+  if (!claims) return null;
+  return serviceRoleJson('/rest/v1/rpc/portal_session_idle', {
+    method:'POST', body:JSON.stringify({
+      p_session_id:claims.session_id, p_user_id:userId, p_action:action, p_activity_age_ms:activityAgeMs
+    })
+  });
+}
+
+async function expiredPortalSession(response, accessToken) {
+  await supabaseFetch('/auth/v1/logout?scope=local', {
+    method:'POST', signal:AbortSignal.timeout(2000)
+  }, accessToken).catch(() => {});
+  return json(response, 401, { code:'session_idle', error:IDLE_ERROR }, { 'Set-Cookie':clearCookies() });
 }
 
 function verifiedTotpFactors(user) {
@@ -412,12 +434,20 @@ async function restJson(path, options, accessToken) {
   return body;
 }
 
-async function requireSignedInStaff(request, response) {
+async function requireSignedInStaff(request, response, activityAgeMs = null) {
   const session = await authenticatedSession(parseCookies(request.headers?.cookie));
   if (!session) {
     json(response, 401, { error: 'Authentication is required.' }, { 'Set-Cookie': clearCookies() });
     return null;
   }
+  const idleRemainingMs = await portalSessionIdle(
+    session.accessToken, session.user.id, activityAgeMs === null ? 'check' : 'touch', activityAgeMs ?? 0
+  );
+  if (!Number.isInteger(idleRemainingMs) || idleRemainingMs <= 0) {
+    await expiredPortalSession(response, session.accessToken);
+    return null;
+  }
+  session.state.idleRemainingMs = idleRemainingMs;
   if (session.renewed) response.setHeader('Set-Cookie', sessionCookies(session.renewed));
   return session;
 }
@@ -520,7 +550,9 @@ export default async function handler(request, response) {
       const session = await authResponse.json();
       const profile = await profileFor(session.access_token, session.user.id);
       if (!profile) return json(response, 403, { error: 'This account is not authorized for staff access.' }, { 'Set-Cookie': clearCookies() });
-      return json(response, 200, staffAuthState(profile, session.user, session.access_token), {
+      const idleRemainingMs = await portalSessionIdle(session.access_token, session.user.id, 'start');
+      if (!Number.isInteger(idleRemainingMs) || idleRemainingMs <= 0) throw new Error('portal-session');
+      return json(response, 200, { ...staffAuthState(profile, session.user, session.access_token), idleRemainingMs }, {
         'Set-Cookie': sessionCookies(session)
       });
     }
@@ -572,6 +604,7 @@ export default async function handler(request, response) {
         }
         return json(response, 401, { error: 'This recovery link is invalid or has expired. Request a new one.' });
       }
+      await portalSessionIdle(accessToken, recovery.user.id, 'close').catch(() => {});
       await supabaseFetch('/auth/v1/logout?scope=global', { method: 'POST' }, accessToken).catch(() => {});
       return json(response, 200, { ok: true }, { 'Set-Cookie': clearCookies() });
     }
@@ -579,6 +612,15 @@ export default async function handler(request, response) {
     if (route === '/session' && request.method === 'GET') {
       const session = await requireSignedInStaff(request, response); if (!session) return;
       return json(response, 200, session.state);
+    }
+
+    if (route === '/activity' && request.method === 'POST') {
+      const { activityAgeMs } = await readBody(request);
+      if (!Number.isInteger(activityAgeMs) || activityAgeMs < 0 || activityAgeMs > 10000) {
+        return json(response, 400, { error:'Invalid portal activity.' });
+      }
+      const session = await requireSignedInStaff(request, response, activityAgeMs); if (!session) return;
+      return json(response, 200, { idleRemainingMs:session.state.idleRemainingMs });
     }
 
     if (route === '/mfa-enroll' && request.method === 'POST') {
@@ -615,7 +657,15 @@ export default async function handler(request, response) {
       if (!await enforceAuthRateLimit(request, response, `mfa-verify:${session.user.id}`)) return;
       const upgraded = await verifyStaffFactor(session, factorId, code);
       if (!upgraded) return json(response, 400, { error:'That code could not be verified. Try a fresh code from your authenticator.' });
-      return json(response, 200, { profile:session.profile,mfaRequired:false,factors:[] }, {
+      const previousId = staffTokenClaims(session.accessToken, session.user.id).session_id;
+      const upgradedId = staffTokenClaims(upgraded.access_token, session.user.id).session_id;
+      let idleRemainingMs = await portalSessionIdle(session.accessToken, session.user.id, 'touch');
+      if (!Number.isInteger(idleRemainingMs) || idleRemainingMs <= 0) return expiredPortalSession(response, upgraded.access_token);
+      if (previousId !== upgradedId) {
+        idleRemainingMs = await portalSessionIdle(upgraded.access_token, session.user.id, 'start');
+        if (!Number.isInteger(idleRemainingMs) || idleRemainingMs <= 0) throw new Error('portal-session');
+      }
+      return json(response, 200, { profile:session.profile,mfaRequired:false,factors:[],idleRemainingMs }, {
         'Set-Cookie':sessionCookies(upgraded)
       });
     }
@@ -1341,7 +1391,10 @@ export default async function handler(request, response) {
 
     if (route === '/logout' && request.method === 'POST') {
       const cookies = parseCookies(request.headers?.cookie);
-      if (cookies[ACCESS_COOKIE]) await supabaseFetch('/auth/v1/logout', { method: 'POST' }, cookies[ACCESS_COOKIE]).catch(() => {});
+      const session = await authenticatedSession(cookies).catch(() => null);
+      if (session) await portalSessionIdle(session.accessToken, session.user.id, 'close').catch(() => {});
+      const accessToken = session?.accessToken || cookies[ACCESS_COOKIE];
+      if (accessToken) await supabaseFetch('/auth/v1/logout', { method: 'POST' }, accessToken).catch(() => {});
       return json(response, 200, { ok: true }, { 'Set-Cookie': clearCookies() });
     }
 
