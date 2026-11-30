@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inflateSync } from 'node:zlib';
 import adminAuth from '../api/admin-auth.js';
+import { fixtureFactor, fixtureToken } from './fixtures/portal-auth.mjs';
 
 test('staff can update an invoice due date and regenerate its PDF', async t => {
   const settings = {
@@ -20,6 +21,7 @@ test('staff can update an invoice due date and regenerate its PDF', async t => {
   t.mock.timers.enable({ apis:['Date'], now:new Date('2026-11-30T16:01:00Z') });
 
   const actorId = '00000000-0000-4000-8000-000000000001';
+  const accessToken = fixtureToken(actorId);
   const invoice = {
     id:'00000000-0000-4000-8000-000000000002',
     invoice_number:'NSS-INV-TEST', invoice_date:'2026-11-25', due_date:'2026-11-28',
@@ -32,7 +34,7 @@ test('staff can update an invoice due date and regenerate its PDF', async t => {
     const url = new URL(input);
     assert.equal(url.origin, settings.SUPABASE_URL);
     const { headers } = options;
-    if (url.pathname === '/auth/v1/user') return Response.json({ id:actorId });
+    if (url.pathname === '/auth/v1/user') return Response.json({ id:actorId, factors:[fixtureFactor] });
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ id:actorId, is_active:true, role:'staff' }]);
     }
@@ -56,7 +58,7 @@ test('staff can update an invoice due date and regenerate its PDF', async t => {
         assert.ok(Object.keys(change).every(key => ['due_date', 'status'].includes(key)));
         Object.assign(invoice, change);
       } else {
-        assert.equal(headers.Authorization, 'Bearer staff-token');
+        assert.equal(headers.Authorization, `Bearer ${accessToken}`);
       }
       return Response.json([invoice]);
     }
@@ -69,7 +71,7 @@ test('staff can update an invoice due date and regenerate its PDF', async t => {
     await adminAuth({
       url:`/api/admin-auth?action=${action}`,
       method:body ? 'POST' : 'GET',
-      headers:{ host:'localhost', origin:'http://localhost', cookie:signedIn ? 'ns_admin_access=staff-token' : '' },
+      headers:{ host:'localhost', origin:'http://localhost', cookie:signedIn ? `ns_admin_access=${accessToken}` : '' },
       body
     }, response);
     return response;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import adminAuth from '../api/admin-auth.js';
 import { mountPortalCaptcha } from '../src/admin-captcha.js';
+import { fixtureToken } from './fixtures/portal-auth.mjs';
 
 test('the portal forwards a fresh CAPTCHA token for both public Auth routes', async t => {
   const env = {
@@ -28,11 +29,12 @@ test('the portal forwards a fresh CAPTCHA token for both public Auth routes', as
       return Response.json([{ allowed:true, remaining:7, retry_after:0 }]);
     }
     if (url.pathname === '/rest/v1/profiles') return Response.json([profile]);
+    if (url.pathname === '/auth/v1/user' && options.method !== 'PUT') return Response.json({ id:profile.id });
     authRequests.push({ path:url.pathname, body:JSON.parse(options.body) });
     if (authFailure) return Response.json(authFailure, { status:400 });
     if (url.pathname === '/auth/v1/token') {
       assert.equal(url.searchParams.get('grant_type'), 'password');
-      return Response.json({ access_token:'test-access', refresh_token:'test-refresh', user:{ id:profile.id } });
+      return Response.json({ access_token:fixtureToken(profile.id,'aal1'), refresh_token:'test-refresh', user:{ id:profile.id } });
     }
     assert.equal(url.pathname, '/auth/v1/recover');
     return Response.json({});
@@ -58,6 +60,7 @@ test('the portal forwards a fresh CAPTCHA token for both public Auth routes', as
   const login = await post('login', { email, password, captchaToken:'sign-in-fixture' });
   assert.equal(login.statusCode,200);
   assert.deepEqual(login.body.profile,profile);
+  assert.equal(login.body.mfaRequired,true);
   assert.ok(login.headers['Set-Cookie'].every(cookie=>cookie.includes('HttpOnly')));
   assert.equal((await post('recover', { email, captchaToken:'recovery-fixture' })).statusCode,200);
   assert.deepEqual(authRequests, [
@@ -71,7 +74,7 @@ test('the portal forwards a fresh CAPTCHA token for both public Auth routes', as
   authFailure = { code:'user_not_found' };
   assert.deepEqual((await post('recover',{email,captchaToken:'recovery-fixture'})).body,{ok:true});
   authFailure = { error_code:'weak_password' };
-  const weak = await post('update-password',{ accessToken:'fixture-recovery-access-token',password:'fixture-long-password' });
+  const weak = await post('update-password',{ accessToken:fixtureToken(profile.id,'aal1'),password:'fixture-long-password' });
   assert.equal(weak.statusCode,400);
   assert.match(weak.body.error,/stronger password/);
 });

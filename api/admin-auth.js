@@ -14,6 +14,8 @@ const QUOTATION_DELIVERY_TIMEOUT_MS = 15 * 1000;
 const QUOTATION_DELIVERY_RESERVATION_MS = 60 * 1000;
 const ADMIN_REDIRECT_URL = 'https://nssmartfixsolution.com/admin';
 const CAPTCHA_ERROR = 'Complete the security check and try again.';
+const MFA_ERROR = 'Verify your authenticator code to continue.';
+const AUTH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(response, status, body, headers = {}) {
   response.statusCode = status;
@@ -116,7 +118,7 @@ async function serviceRoleJson(path, options = {}) {
 
 async function portalServiceJson(path, options = {}, session) {
   const actorId = String(session?.user?.id || '');
-  if (!/^[0-9a-f-]{36}$/i.test(actorId)) throw new Error('authentication');
+  if (!AUTH_ID.test(actorId) || !session.mfaVerified) throw new Error('authentication');
   return serviceRoleJson(path, {
     ...options,
     headers: {
@@ -149,10 +151,10 @@ async function checkLoginRateLimit(ip) {
   };
 }
 
-async function enforceAuthRateLimit(request, response) {
+async function enforceAuthRateLimit(request, response, key = clientIp(request)) {
   let rateLimit;
   try {
-    rateLimit = await checkLoginRateLimit(clientIp(request));
+    rateLimit = await checkLoginRateLimit(key);
   } catch {
     json(response, 503, { error: 'Sign-in protection is temporarily unavailable. Please try again later.' });
     return false;
@@ -182,6 +184,57 @@ async function authErrorCode(response) {
   return error?.error_code || error?.code;
 }
 
+// Only call this after Supabase validates the token or issues it directly.
+function isMfaToken(accessToken, userId) {
+  if (typeof accessToken !== 'string') return false;
+  const parts = accessToken.split('.');
+  if (parts.length !== 3 || !parts[1]) return false;
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return claims?.sub === userId && claims?.aal === 'aal2';
+  } catch {
+    return false;
+  }
+}
+
+function verifiedTotpFactors(user) {
+  return (Array.isArray(user?.factors) ? user.factors : [])
+    .filter(factor => factor?.factor_type === 'totp' && factor.status === 'verified' && AUTH_ID.test(factor.id))
+    .map(factor => ({ id:factor.id, name:bounded(factor.friendly_name, 80) }));
+}
+
+function staffAuthState(profile, user, accessToken) {
+  const factors = verifiedTotpFactors(user);
+  const mfaVerified = factors.length > 0 && isMfaToken(accessToken, user.id);
+  return { profile, mfaRequired:!mfaVerified, factors:mfaVerified ? [] : factors };
+}
+
+function acceptsMfaCode(factorId, code, factors) {
+  return typeof factorId === 'string' && AUTH_ID.test(factorId)
+    && typeof code === 'string' && /^\d{6}$/.test(code)
+    && (!factors.length || factors.some(factor => factor.id === factorId));
+}
+
+async function verifyStaffFactor(session, factorId, code) {
+  // Challenge and verify in the same request because Supabase binds their IP addresses.
+  const factorPath = `/auth/v1/factors/${factorId}`;
+  const challengeResponse = await supabaseFetch(`${factorPath}/challenge`, {
+    method:'POST', body:'{}'
+  }, session.accessToken);
+  if (!challengeResponse.ok) return null;
+  const challenge = await challengeResponse.json();
+  if (!AUTH_ID.test(challenge.id)) throw new Error('mfa-challenge');
+  const verifyResponse = await supabaseFetch(`${factorPath}/verify`, {
+    method:'POST', body:JSON.stringify({ challenge_id:challenge.id,code })
+  }, session.accessToken);
+  if (!verifyResponse.ok) return null;
+  const tokens = await verifyResponse.json();
+  if (!isMfaToken(tokens.access_token, session.user.id) || typeof tokens.refresh_token !== 'string' || !tokens.refresh_token) {
+    throw new Error('mfa-session');
+  }
+  return tokens;
+}
+
 async function profileFor(accessToken, userId) {
   const result = await supabaseFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=id,full_name,role,is_active&limit=1`, {}, accessToken);
   if (!result.ok) return null;
@@ -207,7 +260,9 @@ async function authenticatedSession(cookies) {
   if (!userResponse?.ok) return null;
   const user = await userResponse.json();
   const profile = await profileFor(accessToken, user.id);
-  return profile ? { profile, renewed, accessToken, user } : null;
+  if (!profile) return null;
+  const state = staffAuthState(profile, user, accessToken);
+  return { profile, renewed, accessToken, user, state, mfaVerified:!state.mfaRequired };
 }
 
 function bounded(value, maximum = 500) {
@@ -357,9 +412,23 @@ async function restJson(path, options, accessToken) {
   return body;
 }
 
-async function requireSession(request, response) {
+async function requireSignedInStaff(request, response) {
   const session = await authenticatedSession(parseCookies(request.headers?.cookie));
-  if (!session) json(response, 401, { error: 'Authentication is required.' }, { 'Set-Cookie': clearCookies() });
+  if (!session) {
+    json(response, 401, { error: 'Authentication is required.' }, { 'Set-Cookie': clearCookies() });
+    return null;
+  }
+  if (session.renewed) response.setHeader('Set-Cookie', sessionCookies(session.renewed));
+  return session;
+}
+
+async function requireSession(request, response) {
+  const session = await requireSignedInStaff(request, response);
+  if (!session) return null;
+  if (!session.mfaVerified) {
+    json(response, 403, { code:'mfa_required', error:MFA_ERROR });
+    return null;
+  }
   return session;
 }
 
@@ -451,7 +520,9 @@ export default async function handler(request, response) {
       const session = await authResponse.json();
       const profile = await profileFor(session.access_token, session.user.id);
       if (!profile) return json(response, 403, { error: 'This account is not authorized for staff access.' }, { 'Set-Cookie': clearCookies() });
-      return json(response, 200, { profile }, { 'Set-Cookie': sessionCookies(session) });
+      return json(response, 200, staffAuthState(profile, session.user, session.access_token), {
+        'Set-Cookie': sessionCookies(session)
+      });
     }
 
     if (route === '/recover' && request.method === 'POST') {
@@ -475,10 +546,22 @@ export default async function handler(request, response) {
 
     if (route === '/update-password' && request.method === 'POST') {
       const body = await readBody(request);
-      const accessToken = String(body.accessToken || '');
+      let accessToken = String(body.accessToken || '');
       const password = String(body.password || '');
       if (accessToken.length < 20 || accessToken.length > 4096 || password.length < 12 || password.length > 200) {
         return json(response, 400, { error: 'Use a password of at least 12 characters.' });
+      }
+      const recovery = await authenticatedSession({ [ACCESS_COOKIE]:accessToken });
+      if (!recovery) return json(response, 401, { error:'This recovery link is invalid or has expired. Request a new one.' });
+      if (!recovery.mfaVerified && recovery.state.factors.length) {
+        const { factorId, code } = body;
+        if (!acceptsMfaCode(factorId, code, recovery.state.factors)) {
+          return json(response, 403, { code:'recovery_mfa_required', error:MFA_ERROR, factors:recovery.state.factors });
+        }
+        if (!await enforceAuthRateLimit(request, response, `mfa-verify:${recovery.user.id}`)) return;
+        const verified = await verifyStaffFactor(recovery, factorId, code);
+        if (!verified) return json(response, 400, { error:'That code could not be verified. Try a fresh code from your authenticator.' });
+        accessToken = verified.access_token;
       }
       const updateResponse = await supabaseFetch('/auth/v1/user', {
         method: 'PUT', body: JSON.stringify({ password })
@@ -494,10 +577,47 @@ export default async function handler(request, response) {
     }
 
     if (route === '/session' && request.method === 'GET') {
-      const session = await authenticatedSession(parseCookies(request.headers?.cookie));
-      if (!session) return json(response, 401, { error: 'Authentication is required.' }, { 'Set-Cookie': clearCookies() });
-      const headers = session.renewed ? { 'Set-Cookie': sessionCookies(session.renewed) } : {};
-      return json(response, 200, { profile: session.profile }, headers);
+      const session = await requireSignedInStaff(request, response); if (!session) return;
+      return json(response, 200, session.state);
+    }
+
+    if (route === '/mfa-enroll' && request.method === 'POST') {
+      const session = await requireSignedInStaff(request, response); if (!session) return;
+      if (session.mfaVerified || session.state.factors.length) {
+        return json(response, 409, { error:'Use your existing authenticator to continue.' });
+      }
+      if (!await enforceAuthRateLimit(request, response, `mfa-enroll:${session.user.id}`)) return;
+      const result = await supabaseFetch('/auth/v1/factors', {
+        method:'POST', body:JSON.stringify({
+          factor_type:'totp', issuer:'NS Smart Fix Portal',
+          friendly_name:`Portal authenticator ${new Date().toISOString()}`
+        })
+      }, session.accessToken);
+      if (!result.ok) return json(response, 503, { error:'Authenticator setup is unavailable. Try again or contact your administrator.' });
+      const enrollment = await result.json();
+      const { qr_code:svg, secret } = enrollment.totp || {};
+      if (!AUTH_ID.test(enrollment.id) || typeof svg !== 'string' || !svg.includes('<svg')
+        || svg.length > 512_000 || typeof secret !== 'string' || !/^[A-Z2-7]{16,128}$/.test(secret)) {
+        throw new Error('mfa-enrollment');
+      }
+      return json(response, 200, { factorId:enrollment.id, qrImage:`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, secret });
+    }
+
+    if (route === '/mfa-verify' && request.method === 'POST') {
+      const session = await requireSignedInStaff(request, response); if (!session) return;
+      if (session.mfaVerified) return json(response, 200, session.state);
+      const body = await readBody(request);
+      const { factorId, code } = body;
+      const existing = session.state.factors;
+      if (!acceptsMfaCode(factorId, code, existing)) {
+        return json(response, 400, { error:'Select your authenticator and enter its six-digit code.' });
+      }
+      if (!await enforceAuthRateLimit(request, response, `mfa-verify:${session.user.id}`)) return;
+      const upgraded = await verifyStaffFactor(session, factorId, code);
+      if (!upgraded) return json(response, 400, { error:'That code could not be verified. Try a fresh code from your authenticator.' });
+      return json(response, 200, { profile:session.profile,mfaRequired:false,factors:[] }, {
+        'Set-Cookie':sessionCookies(upgraded)
+      });
     }
 
     if (route === '/dashboard' && request.method === 'GET') {
@@ -1181,8 +1301,7 @@ export default async function handler(request, response) {
     if (route === '/audit' && request.method === 'GET') { const session=await requireSession(request,response); if(!session||!requireAdmin(session,response))return; const logs=await restJson('/rest/v1/audit_logs?select=id,occurred_at,action,module,record_id,record_number,new_value,profiles(full_name)&order=occurred_at.desc&limit=500',{},session.accessToken); return json(response,200,{logs}); }
 
     if (route === '/invoices' && request.method === 'GET') {
-      const session = await authenticatedSession(parseCookies(request.headers?.cookie));
-      if (!session) return json(response, 401, { error: 'Authentication is required.' }, { 'Set-Cookie': clearCookies() });
+      const session = await requireSession(request, response); if (!session) return;
       const [invoices, settings, customers, acceptedQuotations, sentQuotations, cashAccounts] = await Promise.all([
         restJson('/rest/v1/invoices?archived_at=is.null&select=id,invoice_number,invoice_date,due_date,status,project_title,grand_total,amount_paid,balance,customer_snapshot,created_at&order=created_at.desc&limit=100', {}, session.accessToken),
         restJson('/rest/v1/company_settings?select=*&limit=1', {}, session.accessToken),

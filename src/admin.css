@@ -83,3 +83,7 @@
 .invoice-due-date-editor [type=submit] { justify-self: start; }
 .invoice-due-date-confirmation { margin: 10px 0 0; color: #087a5b; font-size: .86rem; font-weight: 700; }
 .invoice-due-date-confirmation:empty { margin: 0; }
+
+.mfa-secret { display: block; margin: 8px 0; overflow-wrap: anywhere; }
+#mfa-qr { display: block; max-width: 100%; height: auto; margin-bottom: 12px; }
+#mfa-verify-form .field[hidden], #recovery-mfa .field[hidden] { display: none; }
