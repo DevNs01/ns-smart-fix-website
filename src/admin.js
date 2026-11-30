@@ -4,6 +4,7 @@ import { addArchiveActions, renderAudit, renderCustomers, renderDashboard, rende
 import { icon } from './admin-icons.js';
 import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './admin-ui.js';
 import { mountPortalCaptcha } from './admin-captcha.js';
+import { renderStaffMfa } from './admin-mfa.js';
 
 const root = document.getElementById('admin-app');
 
@@ -35,8 +36,23 @@ async function api(action, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'The secure service is unavailable.');
+  if (!response.ok) {
+    if (result.code === 'mfa_required') window.location.reload();
+    const error = new Error(result.error || 'The secure service is unavailable.');
+    error.status = response.status;
+    error.data = result;
+    throw error;
+  }
   return result;
+}
+
+function showStaffSession(auth) {
+  if (auth.mfaRequired !== false) {
+    renderStaffMfa(root, auth, { api, onVerified:showStaffSession, onExpired:() => renderLogin('Please sign in again.') });
+    wireSignOut();
+    return;
+  }
+  renderPortal(auth.profile);
 }
 
 function renderLogin(message = '') {
@@ -110,7 +126,7 @@ function renderLogin(message = '') {
         body: JSON.stringify({ email: fields.get('email'), password: fields.get('password'), captchaToken })
       });
       captcha.dispose();
-      renderPortal(session.profile);
+      showStaffSession(session);
     } catch (loginError) {
       error.textContent = loginError.message;
       error.hidden = false;
@@ -193,12 +209,23 @@ function renderNewPassword(accessToken) {
         <form id="new-password-form" novalidate>
           <div class="field"><label for="new-password">New password</label><input id="new-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
           <div class="field"><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required></div>
+          <div id="recovery-mfa" hidden>
+            <div id="recovery-authenticator-choice" class="field" hidden>
+              <label for="recovery-authenticator">Authenticator</label><select id="recovery-authenticator"></select>
+            </div>
+            <div class="field"><label for="recovery-code">Six-digit authenticator code</label>
+              <input id="recovery-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+            </div>
+          </div>
           <div id="password-error" class="form-error" role="alert" hidden></div>
           <button class="primary-button" type="submit">Update password</button>
         </form>
       </div></section>
     </main>`;
   const form = document.getElementById('new-password-form');
+  const mfa = document.getElementById('recovery-mfa');
+  const device = document.getElementById('recovery-authenticator');
+  const code = document.getElementById('recovery-code');
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!form.reportValidity()) return;
@@ -215,9 +242,22 @@ function renderNewPassword(accessToken) {
     button.textContent = 'Updating…';
     error.hidden = true;
     try {
-      await api('update-password', { method: 'POST', body: JSON.stringify({ accessToken, password }) });
+      await api('update-password', {
+        method:'POST', body:JSON.stringify({ accessToken,password,factorId:device.value,code:code.value.trim() })
+      });
       renderLogin('Your password has been updated. Sign in with your new password.');
     } catch (updateError) {
+      if (updateError.data?.code === 'recovery_mfa_required' && Array.isArray(updateError.data.factors)) {
+        device.replaceChildren(...updateError.data.factors.map((factor,index) =>
+          new Option(factor.name || `Authenticator ${index + 1}`,factor.id)));
+        document.getElementById('recovery-authenticator-choice').hidden = updateError.data.factors.length <= 1;
+        mfa.hidden = false;
+        code.required = true;
+      }
+      if (!mfa.hidden) {
+        code.value = '';
+        code.focus();
+      }
       error.textContent = updateError.message;
       error.hidden = false;
       button.disabled = false;
@@ -294,6 +334,11 @@ function renderPortal(profile) {
     closeMenu();
   }));
 
+  wireSignOut();
+  renderDashboard(api, profile).then(() => enhanceAdminModule('dashboard'));
+}
+
+function wireSignOut() {
   document.getElementById('sign-out').addEventListener('click', async () => {
     const button = document.getElementById('sign-out');
     const error = document.getElementById('sign-out-error');
@@ -310,7 +355,6 @@ function renderPortal(profile) {
     }
     renderLogin();
   });
-  renderDashboard(api, profile).then(() => enhanceAdminModule('dashboard'));
 }
 
 function dashboardMarkup(profile) {
@@ -347,7 +391,7 @@ async function start() {
   }
   try {
     const session = await api('session');
-    renderPortal(session.profile);
+    showStaffSession(session);
   } catch {
     renderLogin();
   }

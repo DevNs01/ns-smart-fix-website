@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import adminAuth from '../api/admin-auth.js';
+import { fixtureFactor, fixtureToken } from './fixtures/portal-auth.mjs';
 
 const actorId = '10000000-0000-4000-8000-000000000001';
 const recordId = '10000000-0000-4000-8000-000000000002';
@@ -22,7 +23,7 @@ function mockPortal(t, dispatch) {
   });
   t.mock.method(globalThis, 'fetch', async (input, options) => {
     const url = new URL(input);
-    if (url.pathname === '/auth/v1/user') return Response.json({ id:actorId });
+    if (url.pathname === '/auth/v1/user') return Response.json({ id:actorId, factors:[fixtureFactor] });
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ id:actorId, role:'admin', is_active:true }]);
     }
@@ -39,7 +40,7 @@ async function post(action, body) {
   await adminAuth({
     url:`/api/admin-auth?action=${action}`,
     method:'POST',
-    headers:{ host:'localhost', origin:'http://localhost', cookie:'ns_admin_access=fixture-token' },
+    headers:{ host:'localhost', origin:'http://localhost', cookie:`ns_admin_access=${fixtureToken(actorId)}` },
     body
   }, response);
   return response;
