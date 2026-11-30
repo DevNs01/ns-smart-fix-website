@@ -1,4 +1,7 @@
 import { icon } from './admin-icons.js';
+import { enhanceAdminModule } from './admin-ui.js';
+import { openPortalDialog } from './admin-mobile.js';
+import { mobileQuotationHeading, mobileQuotationList, wireMobileQuotationForm, wireMobileQuotations } from './admin-quotations-mobile.js';
 
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
 const money = value => `RM ${Number(value || 0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -10,7 +13,35 @@ const badge = value => { const normalized=String(value||'unknown'); const badgeI
 const emptyRow = (columns,message) => `<tr><td colspan="${columns}" class="table-empty">${esc(message)}</td></tr>`;
 const toolbar = (kicker,title,description,action='') => `<div class="module-toolbar"><div><span class="eyebrow">${esc(kicker)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div>${action}</div>`;
 const messageBox = id => `<div id="${id}" class="form-error" role="alert" hidden></div>`;
-function wireForm(id, action, success, refresh) { const form=document.getElementById(id); if(!form)return; form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;const button=form.querySelector('[type=submit]');const message=form.querySelector('[role=alert]');button.disabled=true;button.textContent='Saving…';message.hidden=true;try{const payload=Object.fromEntries(new FormData(form).entries());await action(payload);message.classList.add('success-message');message.textContent=success;message.hidden=false;setTimeout(refresh,450);}catch(error){message.classList.remove('success-message');message.textContent=error.message;message.hidden=false;button.disabled=false;button.textContent='Save';}}); }
+function wireForm(id, action, success, refresh, hooks = {}) {
+  const form = document.getElementById(id);
+  if (!form) return;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const button = form.querySelector('[type=submit]');
+    const message = form.querySelector('[role=alert]');
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    message.hidden = true;
+    hooks.saving?.();
+    try {
+      const result = await action(Object.fromEntries(new FormData(form).entries()));
+      message.classList.add('success-message');
+      message.textContent = success;
+      message.hidden = false;
+      hooks.saved?.();
+      setTimeout(() => { if (form.isConnected) refresh(result); }, 450);
+    } catch (error) {
+      message.classList.remove('success-message');
+      message.textContent = error.message;
+      message.hidden = false;
+      button.disabled = false;
+      button.textContent = 'Save';
+      hooks.failed?.();
+    }
+  });
+}
 
 export function wireArchiveButtons(api, refresh, messageId = 'document-message') {
   document.querySelectorAll('.archive-record').forEach(button => button.addEventListener('click', async () => {
@@ -106,7 +137,9 @@ export async function renderDashboard(api,profile){
   }
 }
 
-export async function renderCustomers(api){loading('customers');try{const {customers}=await api('customers');content().innerHTML=`${toolbar('CUSTOMER MANAGEMENT','Customers',`${customers.length} customer record${customers.length===1?'':'s'}. Updates synchronize to draft quotations and open invoices; finalized records remain unchanged.`,`<button class="primary-button compact" id="new-customer" type="button">+ New customer</button>`)}<div class="content-card data-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead><tbody>${customers.map(c=>`<tr><td><strong>${esc(c.name)}</strong><small>${esc(c.customer_code||c.customer_type)}</small></td><td>${esc(c.contact_person||'—')}</td><td><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></td><td>${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—'}</td><td>${badge(c.is_active?'active':'inactive')}</td><td><button class="secondary-button edit-customer" type="button" data-id="${esc(c.id)}" aria-label="Edit customer ${esc(c.name)}">Edit profile</button></td></tr>`).join('')||emptyRow(6,'No customers yet.')}</tbody></table></div></div><dialog id="customer-dialog" class="admin-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><span class="eyebrow">CUSTOMER MASTER RECORD</span><h2 id="customer-dialog-title">Add customer</h2><p class="muted">Saving synchronizes contact and address details to draft quotations and draft/unpaid invoices. Sent, paid and cancelled records stay locked.</p><form id="customer-form" class="admin-form"><input name="id" type="hidden"><div class="form-grid"><label>Customer type<select name="customerType"><option value="company">Company</option><option value="individual">Individual</option></select></label><label>Name *<input name="name" maxlength="160" required></label><label>Registration number<input name="registrationNumber" maxlength="100"></label><label>Contact person<input name="contactPerson" maxlength="120"></label><label>Phone *<input name="phone" maxlength="30" required></label><label>Email<input name="email" type="email" maxlength="254"></label><label>Billing address<textarea name="billingAddress" maxlength="1000"></textarea></label><label>Service address<textarea name="serviceAddress" maxlength="1000"></textarea></label><label>Notes<textarea name="notes" maxlength="2000"></textarea></label><label class="check-label"><input name="isActive" type="checkbox" checked> Active customer</label></div>${messageBox('customer-message')}<button class="primary-button" type="submit">Save and synchronize</button></form></dialog>`;const dialog=document.getElementById('customer-dialog');const form=document.getElementById('customer-form');const openCustomer=(customer=null)=>{form.reset();form.elements.id.value=customer?.id||'';form.elements.customerType.value=customer?.customer_type||'company';form.elements.name.value=customer?.name||'';form.elements.registrationNumber.value=customer?.company_registration_number||'';form.elements.contactPerson.value=customer?.contact_person||'';form.elements.phone.value=customer?.phone||'';form.elements.email.value=customer?.email||'';form.elements.billingAddress.value=customer?.billing_address||'';form.elements.serviceAddress.value=customer?.service_address||'';form.elements.notes.value=customer?.notes||'';form.elements.isActive.checked=customer?.is_active!==false;document.getElementById('customer-dialog-title').textContent=customer?'Edit customer profile':'Add customer';dialog.showModal();};document.getElementById('new-customer').onclick=()=>openCustomer();document.querySelectorAll('.edit-customer').forEach(button=>button.addEventListener('click',()=>openCustomer(customers.find(customer=>customer.id===button.dataset.id))));wireForm('customer-form',p=>{p.isActive=form.elements.isActive.checked;const action=p.id?'customer-update':'customer-create';return api(action,{method:'POST',body:JSON.stringify(p)});},'Customer profile and eligible documents synchronized. Audit history recorded.',()=>renderCustomers(api));}catch(error){errorView('Customers',error);}}
+const customerFormFields = `<div class="form-grid"><label>Customer type<select name="customerType"><option value="company">Company</option><option value="individual">Individual</option></select></label><label>Name *<input name="name" maxlength="160" required></label><label>Registration number<input name="registrationNumber" maxlength="100"></label><label>Contact person<input name="contactPerson" maxlength="120"></label><label>Phone *<input name="phone" maxlength="30" required></label><label>Email<input name="email" type="email" maxlength="254"></label><label>Billing address<textarea name="billingAddress" maxlength="1000"></textarea></label><label>Service address<textarea name="serviceAddress" maxlength="1000"></textarea></label><label>Notes<textarea name="notes" maxlength="2000"></textarea></label><label class="check-label"><input name="isActive" type="checkbox" checked> Active customer</label></div>`;
+
+export async function renderCustomers(api){loading('customers');try{const {customers}=await api('customers');content().innerHTML=`${toolbar('CUSTOMER MANAGEMENT','Customers',`${customers.length} customer record${customers.length===1?'':'s'}. Updates synchronize to draft quotations and open invoices; finalized records remain unchanged.`,`<button class="primary-button compact" id="new-customer" type="button">+ New customer</button>`)}<div class="content-card data-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Email</th><th>Status</th><th>Actions</th></tr></thead><tbody>${customers.map(c=>`<tr><td><strong>${esc(c.name)}</strong><small>${esc(c.customer_code||c.customer_type)}</small></td><td>${esc(c.contact_person||'—')}</td><td><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a></td><td>${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—'}</td><td>${badge(c.is_active?'active':'inactive')}</td><td><button class="secondary-button edit-customer" type="button" data-id="${esc(c.id)}" aria-label="Edit customer ${esc(c.name)}">Edit profile</button></td></tr>`).join('')||emptyRow(6,'No customers yet.')}</tbody></table></div></div><dialog id="customer-dialog" class="admin-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><span class="eyebrow">CUSTOMER MASTER RECORD</span><h2 id="customer-dialog-title">Add customer</h2><p class="muted">Saving synchronizes contact and address details to draft quotations and draft/unpaid invoices. Sent, paid and cancelled records stay locked.</p><form id="customer-form" class="admin-form"><input name="id" type="hidden">${customerFormFields}${messageBox('customer-message')}<button class="primary-button" type="submit">Save and synchronize</button></form></dialog>`;const dialog=document.getElementById('customer-dialog');const form=document.getElementById('customer-form');const openCustomer=(customer=null)=>{form.reset();form.elements.id.value=customer?.id||'';form.elements.customerType.value=customer?.customer_type||'company';form.elements.name.value=customer?.name||'';form.elements.registrationNumber.value=customer?.company_registration_number||'';form.elements.contactPerson.value=customer?.contact_person||'';form.elements.phone.value=customer?.phone||'';form.elements.email.value=customer?.email||'';form.elements.billingAddress.value=customer?.billing_address||'';form.elements.serviceAddress.value=customer?.service_address||'';form.elements.notes.value=customer?.notes||'';form.elements.isActive.checked=customer?.is_active!==false;document.getElementById('customer-dialog-title').textContent=customer?'Edit customer profile':'Add customer';dialog.showModal();};document.getElementById('new-customer').onclick=()=>openCustomer();document.querySelectorAll('.edit-customer').forEach(button=>button.addEventListener('click',()=>openCustomer(customers.find(customer=>customer.id===button.dataset.id))));wireForm('customer-form',p=>{p.isActive=form.elements.isActive.checked;const action=p.id?'customer-update':'customer-create';return api(action,{method:'POST',body:JSON.stringify(p)});},'Customer profile and eligible documents synchronized. Audit history recorded.',()=>renderCustomers(api));}catch(error){errorView('Customers',error);}}
 
 function requestDetails(r){
   const detail=(label,value)=>`<div class="request-detail"><dt>${esc(label)}</dt><dd>${esc(value||'Not provided')}</dd></div>`;
@@ -132,7 +165,105 @@ export async function renderRequests(api){
 }
 
 function lineRow(item={}){return `<div class="line-editor"><input name="lineDescription" placeholder="Product or service" maxlength="500" value="${esc(item.description||'')}" required><input name="lineQuantity" type="number" min="0.001" step="0.001" value="${esc(item.quantity||1)}" aria-label="Quantity" required><input name="linePrice" type="number" min="0" step="0.01" value="${esc(item.unit_price??0)}" aria-label="Unit price" required><button type="button" class="remove-line" aria-label="Remove item">×</button></div>`;}
-export async function renderQuotations(api){loading('quotations');try{const data=await api('quotations');content().innerHTML=`${toolbar('SALES DOCUMENTS','Quotations',`${data.quotations.length} quotation${data.quotations.length===1?'':'s'} stored. Drafts remain editable until approval and sending.`,`<button class="primary-button compact" id="new-quotation" type="button">+ New quotation</button>`)}<div class="content-card data-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Quotation</th><th>Customer</th><th>Project</th><th>Expiry</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead><tbody>${data.quotations.map(q=>`<tr><td><strong>${esc(q.quotation_number)}</strong><small>${date(q.quotation_date)}</small></td><td>${esc(q.customer_snapshot?.name||'—')}<small>${esc(q.customer_snapshot?.email||'No email')}</small></td><td>${esc(q.project_title)}</td><td>${date(q.expiry_date)}</td><td>${q.sent_at?badge('sent'):`<select class="document-status" data-kind="quotation" data-id="${esc(q.id)}" aria-label="Status for ${esc(q.quotation_number)}">${['draft','accepted','rejected','expired','converted_to_invoice','cancelled'].map(s=>`<option value="${s}"${q.status===s?' selected':''}>${s.replaceAll('_',' ')}</option>`).join('')}</select>`}${q.sent_at?`<small>${date(q.sent_at)}</small>`:''}</td><td>${money(q.grand_total)}</td><td><div class="table-actions"><a class="secondary-button action-link" href="/api/admin-auth?action=quotation-pdf&id=${encodeURIComponent(q.id)}" target="_blank" rel="noopener">Preview PDF</a>${q.status==='draft'&&!q.sent_at?`<button class="secondary-button edit-quotation" type="button" data-id="${esc(q.id)}">Edit Draft</button><button class="primary-button send-quotation" type="button" data-id="${esc(q.id)}">Approve & Send</button>`:''}</div></td></tr>`).join('')||emptyRow(7,'No quotations yet.')}</tbody></table></div><p id="document-message" class="inline-message" role="status"></p></div><dialog id="quotation-dialog" class="admin-dialog wide"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><h2 id="quotation-dialog-title">Create quotation</h2><p class="muted" id="quotation-dialog-note">Draft changes are recalculated and recorded in the audit log.</p><form id="quotation-form" class="admin-form"><input name="id" type="hidden"><div class="form-grid"><label>Customer *<select name="customerId" required><option value="">Select customer</option>${data.customers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${esc(c.phone)}</option>`).join('')}</select></label><label>Quotation date *<input name="quotationDate" type="date" required></label><label>Expiry date *<input name="expiryDate" type="date" required></label><label>Project title *<input name="projectTitle" maxlength="200" required></label><label>Project location<input name="projectLocation" maxlength="500"></label><label>Description<textarea name="description" maxlength="2000"></textarea></label></div><fieldset><legend>Items</legend><div id="quotation-lines">${lineRow()}</div><button type="button" class="secondary-button" id="add-quotation-line">+ Add item</button></fieldset><div class="form-grid three"><label>Discount (RM)<input name="discountAmount" type="number" min="0" step="0.01" value="0"></label><label>Tax (%)<input name="taxPercent" type="number" min="0" max="100" step="0.01" value="0"></label><label>Other charges (RM)<input name="otherCharges" type="number" min="0" step="0.01" value="0"></label></div><label>Terms<textarea name="terms" maxlength="5000"></textarea></label>${messageBox('quotation-message')}<button class="primary-button" type="submit">Save Draft</button></form></dialog><dialog id="send-quotation-dialog" class="admin-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><span class="eyebrow">FINANCIAL APPROVAL</span><h2>Approve and send quotation</h2><p class="muted" id="send-summary"></p><form id="send-quotation-form" class="admin-form"><input name="id" type="hidden"><label>Confirmed customer email *<input name="recipientEmail" type="email" maxlength="254" autocomplete="off" required></label><label class="check-label"><input name="confirmed" type="checkbox" required> I have reviewed the quotation, amount and recipient email.</label>${messageBox('send-quotation-message')}<div class="approval-actions"><button class="secondary-button" type="button" id="cancel-send">Cancel</button><button class="primary-button" type="submit">Approve & Send PDF</button></div></form></dialog>`;wireDocumentStatuses(api);const dialog=document.getElementById('quotation-dialog');const form=document.getElementById('quotation-form');const setDefaults=()=>{const today=new Date();const expiry=new Date();expiry.setDate(today.getDate()+14);form.elements.quotationDate.value=today.toISOString().slice(0,10);form.elements.expiryDate.value=expiry.toISOString().slice(0,10);};const openNew=()=>{form.reset();form.elements.id.value='';document.getElementById('quotation-lines').innerHTML=lineRow();setDefaults();document.getElementById('quotation-dialog-title').textContent='Create quotation';dialog.showModal();};document.getElementById('new-quotation').onclick=openNew;document.querySelectorAll('.edit-quotation').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{const detail=await api(`quotation-detail&id=${encodeURIComponent(button.dataset.id)}`);const q=detail.quotation;form.reset();form.elements.id.value=q.id;form.elements.customerId.value=q.customer_id;form.elements.quotationDate.value=q.quotation_date;form.elements.expiryDate.value=q.expiry_date;form.elements.projectTitle.value=q.project_title||'';form.elements.projectLocation.value=q.project_location||'';form.elements.description.value=q.description||'';form.elements.discountAmount.value=q.discount_amount||0;form.elements.taxPercent.value=q.tax_percent||0;form.elements.otherCharges.value=q.other_charges||0;form.elements.terms.value=q.terms_and_conditions||'';document.getElementById('quotation-lines').innerHTML=detail.items.map(lineRow).join('')||lineRow();document.getElementById('quotation-dialog-title').textContent=`Edit ${q.quotation_number}`;dialog.showModal();}catch(error){document.getElementById('document-message').textContent=error.message;}finally{button.disabled=false;}}));document.getElementById('add-quotation-line').onclick=()=>document.getElementById('quotation-lines').insertAdjacentHTML('beforeend',lineRow());form.addEventListener('click',e=>{if(e.target.classList.contains('remove-line')&&document.querySelectorAll('.line-editor').length>1)e.target.closest('.line-editor').remove();});wireForm('quotation-form',async p=>{p.items=[...document.querySelectorAll('.line-editor')].map(row=>({description:row.querySelector('[name=lineDescription]').value,quantity:row.querySelector('[name=lineQuantity]').value,unitPrice:row.querySelector('[name=linePrice]').value}));return api(p.id?'quotation-update':'quotation-create',{method:'POST',body:JSON.stringify(p)});},'Quotation draft saved and totals recalculated.',()=>renderQuotations(api));const sendDialog=document.getElementById('send-quotation-dialog');const sendForm=document.getElementById('send-quotation-form');document.querySelectorAll('.send-quotation').forEach(button=>button.addEventListener('click',()=>{const quotation=data.quotations.find(item=>item.id===button.dataset.id);sendForm.reset();sendForm.elements.id.value=quotation.id;sendForm.elements.recipientEmail.value=quotation.customer_snapshot?.email||'';document.getElementById('send-summary').textContent=`${quotation.quotation_number} · ${quotation.project_title} · ${money(quotation.grand_total)}`;sendDialog.showModal();}));document.getElementById('cancel-send').onclick=()=>sendDialog.close();sendForm.addEventListener('submit',async event=>{event.preventDefault();const button=sendForm.querySelector('[type=submit]');const message=document.getElementById('send-quotation-message');button.disabled=true;button.textContent='Sending securely…';message.hidden=true;try{const fields=new FormData(sendForm);await api('quotation-send',{method:'POST',body:JSON.stringify({id:fields.get('id'),recipientEmail:fields.get('recipientEmail'),confirmed:fields.get('confirmed')==='on'})});message.classList.add('success-message');message.textContent='Quotation delivered and recorded successfully.';message.hidden=false;setTimeout(()=>renderQuotations(api),900);}catch(error){message.classList.remove('success-message');message.textContent=error.message;message.hidden=false;button.disabled=false;button.textContent='Approve & Send PDF';}});}catch(error){errorView('Quotations',error);}}
+export async function renderQuotations(api, role = 'staff') {
+  const scope = content();
+  loading('quotations');
+  const loadingView = scope.firstElementChild;
+  let currentView = loadingView;
+  const refresh = () => renderQuotations(api, role);
+  try {
+    const data = await api('quotations');
+    if (!loadingView.isConnected || !scope.isConnected) return;
+    scope.innerHTML = `${toolbar('SALES DOCUMENTS','Quotations',`${data.quotations.length} quotation${data.quotations.length===1?'':'s'} stored. Drafts remain editable until approval and sending.`,`<button class="primary-button compact" id="new-quotation" type="button">+ New quotation</button>`)}${mobileQuotationHeading(data.quotations.length)}<div class="content-card data-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Quotation</th><th>Customer</th><th>Project</th><th>Expiry</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead><tbody>${data.quotations.map(q=>`<tr data-quotation-row="${esc(q.id)}"><td><strong>${esc(q.quotation_number)}</strong><small>${date(q.quotation_date)}</small></td><td>${esc(q.customer_snapshot?.name||'—')}<small>${esc(q.customer_snapshot?.email||'No email')}</small></td><td>${esc(q.project_title)}</td><td>${date(q.expiry_date)}</td><td>${q.sent_at?badge('sent'):`<select class="document-status" data-kind="quotation" data-id="${esc(q.id)}" aria-label="Status for ${esc(q.quotation_number)}">${['draft','accepted','rejected','expired','converted_to_invoice','cancelled'].map(s=>`<option value="${s}"${q.status===s?' selected':''}>${s.replaceAll('_',' ')}</option>`).join('')}</select>`}${q.sent_at?`<small>${date(q.sent_at)}</small>`:''}</td><td>${money(q.grand_total)}</td><td><div class="table-actions"><a class="secondary-button action-link" href="/api/admin-auth?action=quotation-pdf&id=${encodeURIComponent(q.id)}" target="_blank" rel="noopener">Preview PDF</a>${q.status==='draft'&&!q.sent_at?`<button class="secondary-button edit-quotation" type="button" data-id="${esc(q.id)}">Edit Draft</button><button class="primary-button send-quotation" type="button" data-id="${esc(q.id)}">Approve & Send</button>`:''}</div></td></tr>`).join('')||emptyRow(7,'No quotations yet.')}</tbody></table></div>${mobileQuotationList}<p id="document-message" class="inline-message" role="status"></p></div><dialog id="quotation-dialog" class="admin-dialog wide"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><h2 id="quotation-dialog-title">Create quotation</h2><p class="muted" id="quotation-dialog-note">Draft changes are recalculated and recorded in the audit log.</p><form id="quotation-form" class="admin-form"><input name="id" type="hidden"><div class="form-grid"><label>Customer *<select name="customerId" required><option value="">Select customer</option>${data.customers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${esc(c.phone)}</option>`).join('')}</select></label><label>Quotation date *<input name="quotationDate" type="date" required></label><label>Expiry date *<input name="expiryDate" type="date" required></label><label>Project title *<input name="projectTitle" maxlength="200" required></label><label>Project location<input name="projectLocation" maxlength="500"></label><label>Description<textarea name="description" maxlength="2000"></textarea></label></div><fieldset><legend>Items</legend><div id="quotation-lines">${lineRow()}</div><button type="button" class="secondary-button" id="add-quotation-line">+ Add item</button></fieldset><div class="form-grid three"><label>Discount (RM)<input name="discountAmount" type="number" min="0" step="0.01" value="0"></label><label>Tax (%)<input name="taxPercent" type="number" min="0" max="100" step="0.01" value="0"></label><label>Other charges (RM)<input name="otherCharges" type="number" min="0" step="0.01" value="0"></label></div><label>Terms<textarea name="terms" maxlength="5000"></textarea></label>${messageBox('quotation-message')}<button class="primary-button" type="submit">Save Draft</button></form></dialog><dialog id="send-quotation-dialog" class="admin-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button></form><span class="eyebrow">FINANCIAL APPROVAL</span><h2>Approve and send quotation</h2><p class="muted" id="send-summary"></p><form id="send-quotation-form" class="admin-form"><input name="id" type="hidden"><label>Confirmed customer email *<input name="recipientEmail" type="email" maxlength="254" autocomplete="off" required></label><label class="check-label"><input name="confirmed" type="checkbox" required> I have reviewed the quotation, amount and recipient email.</label>${messageBox('send-quotation-message')}<div class="approval-actions"><button class="secondary-button" type="button" id="cancel-send">Cancel</button><button class="primary-button" type="submit">Approve & Send PDF</button></div></form></dialog>`;
+    currentView = scope.firstElementChild;
+    wireDocumentStatuses(api);
+    const dialog = document.getElementById('quotation-dialog');
+    const form = document.getElementById('quotation-form');
+    const lines = document.getElementById('quotation-lines');
+    const heading = document.getElementById('quotation-dialog-title');
+    const addCustomer = onCreated => openQuotationCustomer(dialog, api, onCreated);
+    const wizard = wireMobileQuotationForm(dialog, form, data.customers, { addCustomer });
+    document.getElementById('new-quotation').onclick = () => {
+      form.reset();
+      form.elements.id.value = '';
+      lines.innerHTML = lineRow();
+      const today = new Date();
+      const expiry = new Date();
+      expiry.setDate(today.getDate() + 14);
+      form.elements.quotationDate.value = today.toISOString().slice(0,10);
+      form.elements.expiryDate.value = expiry.toISOString().slice(0,10);
+      heading.textContent = 'Create quotation';
+      wizard.open('New quotation');
+    };
+    const openDraft = detail => {
+      const q = detail.quotation;
+      form.reset();
+      Object.assign(form.elements.id, { value:q.id });
+      const fields = {
+        customerId:q.customer_id, quotationDate:q.quotation_date, expiryDate:q.expiry_date,
+        projectTitle:q.project_title, projectLocation:q.project_location, description:q.description,
+        discountAmount:q.discount_amount ?? 0, taxPercent:q.tax_percent ?? 0,
+        otherCharges:q.other_charges ?? 0, terms:q.terms_and_conditions
+      };
+      for (const [key,value] of Object.entries(fields)) form.elements[key].value = value ?? '';
+      lines.innerHTML = detail.items.map(lineRow).join('') || lineRow();
+      heading.textContent = `Edit ${q.quotation_number}`;
+      wizard.open(heading.textContent);
+    };
+    scope.querySelectorAll('.edit-quotation').forEach(button => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const detail = await api(`quotation-detail&id=${encodeURIComponent(button.dataset.id)}`);
+        if (button.isConnected) openDraft(detail);
+      } catch (error) {
+        const output = scope.querySelector('#document-message');
+        if (output) output.textContent = error.message;
+      } finally { button.disabled = false; }
+    }));
+    document.getElementById('add-quotation-line').onclick = () => lines.insertAdjacentHTML('beforeend',lineRow());
+    form.addEventListener('click',event => {
+      const remove = event.target.closest('.remove-line');
+      if (remove && lines.children.length > 1) remove.closest('.line-editor').remove();
+    });
+    wireForm('quotation-form', async payload => {
+      payload.items = [...lines.children].map(row => ({
+        description:row.querySelector('[name=lineDescription]').value,
+        quantity:row.querySelector('[name=lineQuantity]').value,
+        unitPrice:row.querySelector('[name=linePrice]').value
+      }));
+      return api(payload.id ? 'quotation-update' : 'quotation-create',{method:'POST',body:JSON.stringify(payload)});
+    }, 'Quotation draft saved and totals recalculated.', () => wizard.closeAfterSave(refresh), wizard);
+    const openDelivery = enhanceQuotationDeliveryControls(api, data, refresh);
+    addArchiveActions(api, 'quotation', refresh);
+    enhanceAdminModule('quotations');
+    wireMobileQuotations(scope, data, { api, role, openDraft, openDelivery, refresh, remaining:quotationResendRemaining });
+  } catch (error) {
+    if (currentView.isConnected && scope.isConnected) {
+      errorView('Quotations',error);
+      const retry = scope.querySelector('.module-error button');
+      retry.removeAttribute('onclick');
+      retry.addEventListener('click',refresh);
+    }
+  }
+}
+
+function openQuotationCustomer(quotationDialog, api, onCreated) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'phone-only admin-dialog phone-add-customer';
+  dialog.setAttribute('aria-labelledby','phone-add-customer-title');
+  dialog.innerHTML = `<button class="dialog-close" type="button" aria-label="Close add customer">×</button>
+    <h2 id="phone-add-customer-title">Add customer</h2>
+    <form id="quotation-customer-form" class="admin-form">${customerFormFields}${messageBox('quotation-customer-message')}
+    <button class="primary-button" type="submit">Save customer</button></form>`;
+  quotationDialog.after(dialog);
+  dialog.querySelector('[name=phone]').type = 'tel';
+  const overlay = openPortalDialog(dialog);
+  dialog.querySelector('.dialog-close').onclick = () => overlay.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  wireForm('quotation-customer-form', payload => api('customer-create', {
+    method:'POST',body:JSON.stringify({ ...payload,isActive:true })
+  }), 'Customer saved.', result => overlay.close(()=>onCreated(result.customer)));
+}
 
 const QUOTATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 
@@ -147,12 +278,8 @@ function formatResendCountdown(seconds) {
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-async function enhanceQuotationDeliveryControls(api, refresh) {
+function enhanceQuotationDeliveryControls(api, data, refresh) {
   const sendDialog = document.getElementById('send-quotation-dialog');
-  if (!sendDialog || sendDialog.dataset.deliveryEnhanced === 'true') return;
-  sendDialog.dataset.deliveryEnhanced = 'true';
-
-  const data = await api('quotations');
   for (const quotation of data.quotations) {
     if (!quotation.sent_at || quotation.status !== 'sent') continue;
     const preview = document.querySelector(`a[href*="action=quotation-pdf"][href*="id=${encodeURIComponent(quotation.id)}"]`);
@@ -168,13 +295,8 @@ async function enhanceQuotationDeliveryControls(api, refresh) {
     actions.append(button);
   }
 
-  document.querySelectorAll('.send-quotation').forEach(button => {
-    const cleanButton = button.cloneNode(true);
-    button.replaceWith(cleanButton);
-  });
-  const originalForm = document.getElementById('send-quotation-form');
-  const sendForm = originalForm.cloneNode(true);
-  originalForm.replaceWith(sendForm);
+  const sendForm = document.getElementById('send-quotation-form');
+  let sendOverlay;
 
   const updateCooldowns = () => {
     let waiting = false;
@@ -190,8 +312,7 @@ async function enhanceQuotationDeliveryControls(api, refresh) {
   };
   updateCooldowns();
 
-  document.querySelectorAll('.send-quotation').forEach(button => button.addEventListener('click', () => {
-    const quotation = data.quotations.find(item => item.id === button.dataset.id);
+  const openDelivery = quotation => {
     if (!quotation || (quotation.sent_at && quotationResendRemaining(quotation.sent_at) > 0)) return;
     const isResend = Boolean(quotation.sent_at);
     sendForm.reset();
@@ -204,10 +325,14 @@ async function enhanceQuotationDeliveryControls(api, refresh) {
       ? `${quotation.quotation_number} · Last sent ${date(quotation.sent_at)} to ${quotation.sent_to || 'the customer'}`
       : `${quotation.quotation_number} · ${quotation.project_title} · ${money(quotation.grand_total)}`;
     sendForm.querySelector('[type=submit]').textContent = isResend ? 'Confirm & Resend PDF' : 'Approve & Send PDF';
-    sendDialog.showModal();
+    sendOverlay = openPortalDialog(sendDialog);
+  };
+  document.querySelectorAll('.send-quotation').forEach(button => button.addEventListener('click', () => {
+    openDelivery(data.quotations.find(item=>item.id===button.dataset.id));
   }));
 
-  document.getElementById('cancel-send').onclick = () => sendDialog.close();
+  document.getElementById('cancel-send').onclick = () => sendOverlay?.close();
+  sendDialog.querySelector('.dialog-close').onclick = event => { event.preventDefault(); sendOverlay?.close(); };
   sendForm.addEventListener('submit', async event => {
     event.preventDefault();
     if (!sendForm.reportValidity()) return;
@@ -225,7 +350,11 @@ async function enhanceQuotationDeliveryControls(api, refresh) {
       message.classList.add('success-message');
       message.textContent = isResend ? 'Quotation resent successfully. The next resend is available in two minutes.' : 'Quotation delivered and recorded successfully.';
       message.hidden = false;
-      window.setTimeout(refresh, 900);
+      window.setTimeout(() => {
+        if (!sendDialog.isConnected) return;
+        if (sendDialog.open) sendOverlay.close(refresh);
+        else refresh();
+      }, 900);
     } catch (error) {
       message.classList.remove('success-message');
       message.textContent = error.message;
@@ -234,27 +363,10 @@ async function enhanceQuotationDeliveryControls(api, refresh) {
       button.textContent = isResend ? 'Confirm & Resend PDF' : 'Approve & Send PDF';
     }
   });
+  return openDelivery;
 }
 
-export async function renderQuotationsWithResend(api) {
-  globalThis.__quotationDeliveryObserver?.disconnect();
-  await renderQuotations(api);
-  let enhancing = false;
-  const enhance = async () => {
-    if (enhancing || !document.getElementById('send-quotation-dialog')) return;
-    enhancing = true;
-    try { await enhanceQuotationDeliveryControls(api, () => renderQuotationsWithResend(api)); }
-    catch (error) { const output=document.getElementById('document-message'); if(output)output.textContent=error.message; }
-    finally { enhancing = false; }
-  };
-  await enhance();
-  const observer = new MutationObserver(() => {
-    const dialog = document.getElementById('send-quotation-dialog');
-    if (dialog && dialog.dataset.deliveryEnhanced !== 'true') void enhance();
-  });
-  observer.observe(content(), { childList:true, subtree:true });
-  globalThis.__quotationDeliveryObserver = observer;
-}
+export const renderQuotationsWithResend = renderQuotations;
 
 export function wireDocumentStatuses(api){document.querySelectorAll('.document-status').forEach(select=>select.addEventListener('change',async()=>{select.disabled=true;const out=document.getElementById('document-message');try{await api('document-status',{method:'POST',body:JSON.stringify({id:select.dataset.id,kind:select.dataset.kind,status:select.value})});if(out)out.textContent='Document status updated.';}catch(error){if(out)out.textContent=error.message;}finally{select.disabled=false;}}));}
 

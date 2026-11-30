@@ -25,7 +25,7 @@ test('paid records are protected and active views exclude archives', () => {
 test('requests, quotations and invoices expose deletion actions', () => {
   assert.match(modules, /data-kind="request"/);
   assert.match(modules, /addArchiveActions/);
-  assert.match(admin, /addArchiveActions\(api,'quotation'/);
+  assert.match(modules, /addArchiveActions\(api,\s*'quotation'/);
   assert.match(admin, /addArchiveActions\(api,'invoice'/);
   assert.match(modules, /Reason for deleting/);
 });

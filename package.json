@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build && node scripts/generate-seo-pages.mjs",
     "preview": "vite preview",
+    "preview:mobile": "node scripts/preview-admin-mobile.mjs",
     "lint": "node scripts/lint.mjs",
-    "typecheck": "node --check src/main.js && node --check src/browser-monitor.js && node --check src/admin.js && node --check src/admin-captcha.js && node --check src/admin-mfa.js && node --check src/admin-idle.js && node --check src/admin-icons.js && node --check src/admin-ui.js && node --check src/admin-invoices.js && node --check src/admin-finance.js && node --check src/admin-modules.js && node --check support.js && node --check api/quotation.js && node --check api/quotation-pdf.js && node --check api/admin-auth.js && node --check api/security-config.js && node --check api/monitoring.js && node --check api/health.js && node --check api/monitor.js && node --check scripts/generate-seo-pages.mjs && node --check scripts/verify.mjs && node --check scripts/security-test.mjs",
+    "typecheck": "node --check src/main.js && node --check src/browser-monitor.js && node --check src/admin.js && node --check src/admin-captcha.js && node --check src/admin-mfa.js && node --check src/admin-idle.js && node --check src/admin-icons.js && node --check src/admin-ui.js && node --check src/admin-mobile.js && node --check src/admin-quotations-mobile.js && node --check src/admin-invoices.js && node --check src/admin-finance.js && node --check src/admin-modules.js && node --check support.js && node --check api/quotation.js && node --check api/quotation-pdf.js && node --check api/admin-auth.js && node --check api/security-config.js && node --check api/monitoring.js && node --check api/health.js && node --check api/monitor.js && node --check scripts/generate-seo-pages.mjs && node --check scripts/verify.mjs && node --check scripts/security-test.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:security": "node scripts/security-test.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && node scripts/verify.mjs && npm run test:security"

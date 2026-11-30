@@ -6,6 +6,7 @@ import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './ad
 import { mountPortalCaptcha } from './admin-captcha.js';
 import { renderStaffMfa } from './admin-mfa.js';
 import { monitorPortalIdle } from './admin-idle.js';
+import { phoneNavigationMarkup, wirePhoneNavigation } from './admin-mobile.js';
 
 const root = document.getElementById('admin-app');
 let stopIdleMonitor;
@@ -311,6 +312,7 @@ function renderPortal(profile) {
         </nav>
         <div class="sidebar-footer"><span class="sidebar-footer-icon">↗</span><div><strong>Grow your business</strong><small>with NS Smart Fix</small></div><a class="website-link" href="/">View public website <span>↗</span></a></div>
       </aside>
+      ${phoneNavigationMarkup(profile, allowedModules(profile.role))}
       <div class="portal-main">
         <header class="portal-header">
           <button id="menu-button" class="menu-button" type="button" aria-controls="portal-sidebar" aria-expanded="false" aria-label="Open navigation">☰</button>
@@ -342,6 +344,8 @@ function renderPortal(profile) {
   enhanceAdminShell();
   const portalContent = document.getElementById('portal-content');
   portalContent.dataset.module = 'dashboard';
+  const updatePhoneNavigation = wirePhoneNavigation(portalContent.closest('.portal-shell'), signOut);
+  updatePhoneNavigation('dashboard');
   observeAdminModules();
 
   const globalSearch=document.getElementById('global-search');
@@ -352,7 +356,8 @@ function renderPortal(profile) {
     document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
     button.classList.add('active');
     portalContent.dataset.module = button.dataset.module;
-    const renderers = { dashboard: () => renderDashboard(api, profile), customers: () => renderCustomers(api), requests: () => renderRequests(api), quotations: async () => { await renderQuotationsWithResend(api); addArchiveActions(api,'quotation',renderers.quotations); }, finance: () => renderFinance(api,profile), invoices: async () => { await renderInvoices(api); addArchiveActions(api,'invoice',renderers.invoices); }, payments: () => renderPayments(api), receipts: () => renderReceipts(api), settings: () => renderSettings(api), users: () => renderUsers(api), audit: () => renderAudit(api) };
+    updatePhoneNavigation(button.dataset.module);
+    const renderers = { dashboard: () => renderDashboard(api, profile), customers: () => renderCustomers(api), requests: () => renderRequests(api), quotations: () => renderQuotationsWithResend(api, profile.role), finance: () => renderFinance(api,profile), invoices: async () => { await renderInvoices(api); addArchiveActions(api,'invoice',renderers.invoices); }, payments: () => renderPayments(api), receipts: () => renderReceipts(api), settings: () => renderSettings(api), users: () => renderUsers(api), audit: () => renderAudit(api) };
     await renderers[button.dataset.module]();
     enhanceAdminModule(button.dataset.module);
     closeMenu();
@@ -362,23 +367,24 @@ function renderPortal(profile) {
   renderDashboard(api, profile).then(() => enhanceAdminModule('dashboard'));
 }
 
+async function signOut(button, error, finish = callback => callback()) {
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    const result = await api('logout', { method: 'POST', body: '{}' });
+    if (result.ok !== true) throw new Error('Sign-out was not confirmed.');
+  } catch {
+    error.textContent = 'Sign-out could not be confirmed. Please try again.';
+    error.hidden = false;
+    button.disabled = false;
+    return;
+  }
+  finish(renderLogin);
+}
+
 function wireSignOut() {
-  document.getElementById('sign-out').addEventListener('click', async () => {
-    const button = document.getElementById('sign-out');
-    const error = document.getElementById('sign-out-error');
-    button.disabled = true;
-    error.hidden = true;
-    try {
-      const result = await api('logout', { method: 'POST', body: '{}' });
-      if (result.ok !== true) throw new Error('Sign-out was not confirmed.');
-    } catch {
-      error.textContent = 'Sign-out could not be confirmed. Please try again.';
-      error.hidden = false;
-      button.disabled = false;
-      return;
-    }
-    renderLogin();
-  });
+  const button = document.getElementById('sign-out');
+  button.addEventListener('click', () => signOut(button, document.getElementById('sign-out-error')));
 }
 
 function dashboardMarkup(profile) {

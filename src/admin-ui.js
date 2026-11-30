@@ -19,6 +19,7 @@ const actionIcon = label => {
 };
 
 function decorateButton(button) {
+  if (button.closest('.phone-only')) return;
   if (button.querySelector('.ui-icon') || button.classList.contains('status-select') || button.matches('[type="checkbox"]')) return;
   const name = actionIcon(button.textContent || button.getAttribute('aria-label') || '');
   if (!name) return;
