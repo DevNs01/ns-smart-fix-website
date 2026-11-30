@@ -37,6 +37,7 @@ test('staff must verify an authenticator before accessing protected routes', asy
     assert.equal(url.origin,settings.SUPABASE_URL);
     const auth = options.headers?.Authorization;
     if (url.pathname === '/rest/v1/profiles') return Response.json([profile]);
+    if (url.pathname === '/rest/v1/rpc/portal_session_idle') return Response.json(300000);
     if (url.pathname === '/rest/v1/rpc/consume_admin_auth_rate_limit') {
       return Response.json([{ allowed:true, remaining:7, retry_after:0 }]);
     }
@@ -86,7 +87,7 @@ test('staff must verify an authenticator before accessing protected routes', asy
   }
 
   assert.equal((await call('mfa-enroll','',{})).statusCode,401);
-  assert.deepEqual((await call('session',passwordSession)).body,{ profile,mfaRequired:true,factors:[] });
+  assert.deepEqual((await call('session',passwordSession)).body,{ profile,mfaRequired:true,factors:[],idleRemainingMs:300000 });
   for (const action of ['dashboard','invoices','settings']) {
     const denied = await call(action,passwordSession);
     assert.equal(denied.statusCode,403);
@@ -112,7 +113,7 @@ test('staff must verify an authenticator before accessing protected routes', asy
   assert.equal(success.body.mfaRequired,false);
   assert.match(success.headers['Set-Cookie'][0],/HttpOnly/);
   assert.match(success.headers['Set-Cookie'][1],/new-fixture-refresh/);
-  assert.equal((await call('settings',wrongSubject)).statusCode,403);
+  assert.equal((await call('settings',wrongSubject)).statusCode,401);
   assert.equal((await call('settings',verifiedSession)).statusCode,200);
   assert.equal(protectedReads,1);
 

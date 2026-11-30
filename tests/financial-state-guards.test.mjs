@@ -27,6 +27,7 @@ function mockPortal(t, dispatch) {
     if (url.pathname === '/rest/v1/profiles') {
       return Response.json([{ id:actorId, role:'admin', is_active:true }]);
     }
+    if (url.pathname === '/rest/v1/rpc/portal_session_idle') return Response.json(300000);
     if (options.method === 'PATCH') {
       assert.equal(options.headers.apikey, settings.SUPABASE_SERVICE_ROLE_KEY);
       assert.equal(options.headers['X-NS-Actor-Id'], actorId);
