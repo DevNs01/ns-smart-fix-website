@@ -92,7 +92,7 @@ test('production browser code runs precompiled logic without unsafe eval', () =>
   assert.match(index, /window\.__dcPrecompiledLogic = Component/);
 });
 
-test('Vite resolves to the patched release', () => {
-  assert.equal(packageManifest.devDependencies.vite, '^8.3.8');
-  assert.equal(packageLock.packages['node_modules/vite'].version, '8.3.8');
+test('Vite resolves to the approved maintenance release', () => {
+  assert.equal(packageManifest.devDependencies.vite, '^8.4.0');
+  assert.equal(packageLock.packages['node_modules/vite'].version, '8.4.0');
 });
