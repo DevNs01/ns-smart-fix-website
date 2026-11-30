@@ -11,6 +11,7 @@ const workerMigration = readFileSync(new URL('../supabase/migrations/20260924000
 const paymentPermissionMigration = readFileSync(new URL('../supabase/migrations/202609250001_fix_business_cost_payment_permissions.sql', import.meta.url), 'utf8');
 const paymentCorrectionMigration = readFileSync(new URL('../supabase/migrations/202609250002_correct_outgoing_payments.sql', import.meta.url), 'utf8');
 const costManagementMigration = readFileSync(new URL('../supabase/migrations/202609250003_manage_business_costs.sql', import.meta.url), 'utf8');
+const financialIntegrityMigration = readFileSync(new URL('../supabase/migrations/20261130052934_harden_financial_integrity.sql', import.meta.url), 'utf8');
 
 test('finance summary keeps cash, receivables, payables and profit separate', () => {
   const result = calculateFinanceSummary({
@@ -117,7 +118,8 @@ test('outgoing payment corrections are admin-only, proof-backed and balance cont
   assert.match(paymentCorrectionMigration, /update public\.outgoing_payments/);
   assert.doesNotMatch(paymentCorrectionMigration, /grant update on public\.outgoing_payments/);
   assert.match(api, /correct_business_cost_payment/);
-  assert.match(api, /previous:result\.previous/);
+  assert.match(financialIntegrityMigration, /TG_TABLE_NAME = 'outgoing_payments'[\s\S]*old_value, new_value/);
+  assert.match(financialIntegrityMigration, /claim_outgoing_payment_proof before insert or update of proof_storage_path/);
 });
 
 test('payable edits and deletions remain admin-only, balanced and audited', () => {

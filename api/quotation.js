@@ -8,22 +8,15 @@ const RECIPIENT = process.env.QUOTATION_TO_EMAIL || 'admin@nssmartfixsolution.co
 const SENDER = process.env.QUOTATION_FROM_EMAIL || 'NS Smart Fix Website <website@nssmartfixsolution.com>';
 const WEBSITE_URL = 'https://nssmartfixsolution.com';
 const LOGO_URL = `${WEBSITE_URL}/assets/ns-smart-fix-logo-transparent.png`;
-const WHATSAPP_URL = 'https://wa.me/60162119969';
-const CONTACT_NAME = 'Nazrin Shah';
-const CONTACT_PHONE = '016-211 9969';
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+const ACK_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SERVICE_LABELS = {
   electrical: 'Electrical Wiring', network: 'Network Cabling', server: 'Server Setup',
   product: 'IT Product Supply', webdesign: 'Web Design & Development', tv: 'TV Bracket Installation', renovation: 'Minor Renovation',
   delivery: 'Delivery', troubleshoot: 'Troubleshooting'
-};
-const SERVICE_LABELS_BM = {
-  electrical:'Pendawaian Elektrik', network:'Kabel Rangkaian', server:'Pemasangan Server',
-  product:'Pembekalan Produk IT', webdesign:'Reka Bentuk & Pembangunan Laman Web', tv:'Pemasangan Pendakap TV', renovation:'Pengubahsuaian Kecil',
-  delivery:'Penghantaran', troubleshoot:'Penyelesaian Masalah'
 };
 
 function clean(value, max = 500) {
@@ -205,99 +198,51 @@ ${emailHeader('NS SMART FIX SOLUTION', 'New Quotation Request')}
   return { html, plain };
 }
 
-function customerRow(label, value, fallback) {
-  return `<tr><th style="padding:10px 12px;text-align:left;vertical-align:top;background:#F5F7FA;border:1px solid #DDE5EE;width:190px;color:#0B1F33;">${escapeHtml(label)}</th><td style="padding:10px 12px;border:1px solid #DDE5EE;color:#374151;">${escapeHtml(value || fallback)}</td></tr>`;
-}
-
-export function buildCustomerEmail(input, reference) {
-  const isBm = input.language === 'bm';
-  const serviceLabels = isBm ? SERVICE_LABELS_BM : SERVICE_LABELS;
-  const services = (input.services || []).map(key => serviceLabels[key]).join(', ');
-  const files = (input.files || []).map(name => clean(name, 120)).join(', ');
-  const fallback = isBm ? 'Tidak diberikan' : 'Not provided';
-  const details = isBm
-    ? [
-        ['Nombor Rujukan', reference], ['Nama Penuh', clean(input.fullName, 100)],
-        ['Syarikat', clean(input.company, 120)], ['Telefon', clean(input.phone, 24)],
-        ['E-mel', clean(input.email, 254)], ['Jenis Pelanggan', clean(input.customerType, 60)],
-        ['Perkhidmatan Diperlukan', services], ['Lokasi Projek', clean(input.location, 250)],
-        ['Tarikh Lawatan Pilihan', clean(input.visitDate, 20)], ['Kaedah Hubungan Pilihan', clean(input.contactMethod, 40)],
-        ['Julat Bajet', clean(input.budget, 80)], ['Tahap Keutamaan', clean(input.urgency, 50)],
-        ['Nama Fail Dipilih', files]
-      ]
-    : [
-        ['Reference Number', reference], ['Full Name', clean(input.fullName, 100)],
-        ['Company', clean(input.company, 120)], ['Phone', clean(input.phone, 24)],
-        ['Email', clean(input.email, 254)], ['Customer Type', clean(input.customerType, 60)],
-        ['Services Required', services], ['Project Location', clean(input.location, 250)],
-        ['Preferred Site Visit', clean(input.visitDate, 20)], ['Preferred Contact Method', clean(input.contactMethod, 40)],
-        ['Budget Range', clean(input.budget, 80)], ['Urgency', clean(input.urgency, 50)],
-        ['Selected File Names', files]
-      ];
+export function buildCustomerEmail(language, reference) {
+  const isBm = language === 'bm';
   const copy = isBm
     ? {
-        subject:`[${reference}] Pengesahan Permohonan Sebut Harga`,
-        eyebrow:'NS SMART FIX SOLUTION',
-        title:'Permohonan Anda Telah Diterima',
-        greeting:`Salam ${clean(input.fullName, 100)},`,
-        intro:'Terima kasih kerana menghubungi NS Smart Fix Solution. Kami telah menerima permohonan anda dan pasukan kami akan menyemak butiran yang diberikan.',
-        response:'Jangkaan masa respons: dalam tempoh 1 hari bekerja, pada waktu operasi Isnin hingga Sabtu, 9:00 pagi hingga 6:00 petang.',
-        summary:'Ringkasan Permohonan',
-        description:'Penerangan Keperluan',
-        contactTitle:'Perlu bantuan segera?',
-        contact:`Hubungi ${CONTACT_NAME} di ${CONTACT_PHONE}.`,
-        whatsapp:'Hubungi melalui WhatsApp',
-        website:'Layari Laman Web Kami',
-        fileNote:'Fail yang dipilih tidak dilampirkan secara automatik. Jika diperlukan, sila hantarkannya melalui WhatsApp.',
-        closing:'Sila simpan nombor rujukan ini untuk sebarang komunikasi lanjut.',
-        fallback
+        subject: `[${reference}] Pengesahan Permohonan Sebut Harga`,
+        title: 'Permohonan Sebut Harga Diterima',
+        label: 'Nombor rujukan',
+        response: 'Pasukan kami akan menyemak permohonan dalam tempoh satu hari bekerja.',
+        ignore: 'Jika anda tidak menghantar permohonan ini, abaikan e-mel ini.',
+        website: 'Layari Laman Web Kami'
       }
     : {
-        subject:`[${reference}] Quotation Request Confirmation`,
-        eyebrow:'NS SMART FIX SOLUTION',
-        title:'We Have Received Your Request',
-        greeting:`Hello ${clean(input.fullName, 100)},`,
-        intro:'Thank you for contacting NS Smart Fix Solution. We have received your request and our team will review the submitted details.',
-        response:'Expected response time: within 1 business day during our operating hours, Monday to Saturday, 9:00 AM to 6:00 PM.',
-        summary:'Request Summary',
-        description:'Description of Requirement',
-        contactTitle:'Need urgent assistance?',
-        contact:`Call ${CONTACT_NAME} at ${CONTACT_PHONE}.`,
-        whatsapp:'Contact Us on WhatsApp',
-        website:'Visit Our Website',
-        fileNote:'Selected files are not attached automatically. If required, please send them through WhatsApp.',
-        closing:'Please keep this reference number for any follow-up communication.',
-        fallback
+        subject: `[${reference}] Quotation Request Confirmation`,
+        title: 'Quotation Request Received',
+        label: 'Reference number',
+        response: 'Our team will review the request within one business day.',
+        ignore: 'If you did not submit this request, you can ignore this email.',
+        website: 'Visit Our Website'
       };
-  const plain = [
-    copy.title.toUpperCase(), '', copy.greeting, copy.intro, '', copy.response, '',
-    ...details.map(([label, value]) => `${label}: ${value || copy.fallback}`),
-    '', `${copy.description}:`, clean(input.description, 2000) || copy.fallback, '',
-    copy.fileNote, '', copy.contactTitle, copy.contact,
-    `${copy.whatsapp}: ${WHATSAPP_URL}`, `${copy.website}: ${WEBSITE_URL}`, '', copy.closing
-  ].join('\n');
+  const plain = [copy.title, `${copy.label}: ${reference}`, copy.response, copy.ignore, WEBSITE_URL].join('\n\n');
   const html = `<!doctype html>
 <html lang="${isBm ? 'ms' : 'en'}"><body style="margin:0;background:#F5F7FA;font-family:Arial,sans-serif;color:#1F2937;">
 <div style="max-width:720px;margin:0 auto;padding:28px 16px;">
-${emailHeader(copy.eyebrow, copy.title)}
+${emailHeader('NS SMART FIX SOLUTION', copy.title)}
 <div style="background:#FFFFFF;padding:24px;border:1px solid #DDE5EE;border-top:0;border-radius:0 0 14px 14px;">
-<p style="font-size:15px;line-height:1.6;margin:0 0 8px;color:#0B1F33;font-weight:700;">${escapeHtml(copy.greeting)}</p>
-<p style="font-size:14px;line-height:1.6;margin:0 0 14px;color:#374151;">${copy.intro}</p>
-<div style="background:#EAF4FF;border-left:4px solid #146CBE;border-radius:8px;padding:14px;margin:0 0 24px;color:#0B1F33;font-size:14px;line-height:1.6;">${copy.response}</div>
-<h2 style="font-size:17px;color:#0B1F33;margin:0 0 10px;">${copy.summary}</h2>
-<table style="width:100%;border-collapse:collapse;font-size:14px;">${details.map(([label, value]) => customerRow(label, value, copy.fallback)).join('')}</table>
-<h2 style="font-size:16px;color:#0B1F33;margin:24px 0 8px;">${copy.description}</h2>
-<div style="white-space:pre-wrap;background:#F8FAFC;border:1px solid #DDE5EE;border-radius:8px;padding:14px;font-size:14px;line-height:1.6;">${escapeHtml(input.description || copy.fallback)}</div>
-<p style="margin:16px 0;color:#64748B;font-size:12px;line-height:1.5;">${copy.fileNote}</p>
-<div style="background:#F8FAFC;border-radius:10px;padding:16px;margin-top:20px;">
-<h2 style="font-size:15px;color:#0B1F33;margin:0 0 6px;">${copy.contactTitle}</h2>
-<p style="font-size:13px;color:#374151;line-height:1.6;margin:0 0 12px;">${copy.contact}</p>
-<a href="${WHATSAPP_URL}" style="display:inline-block;background:#25D366;color:#FFFFFF;text-decoration:none;border-radius:8px;padding:11px 15px;font-size:13px;font-weight:700;margin:0 8px 8px 0;">${copy.whatsapp}</a>
-<a href="${WEBSITE_URL}" style="display:inline-block;background:#146CBE;color:#FFFFFF;text-decoration:none;border-radius:8px;padding:11px 15px;font-size:13px;font-weight:700;margin-bottom:8px;">${copy.website}</a>
-</div>
-<p style="margin:20px 0 0;color:#64748B;font-size:12px;line-height:1.5;">${copy.closing}</p>
+<p><strong>${copy.label}:</strong> ${escapeHtml(reference)}</p>
+<p>${copy.response}</p>
+<p>${copy.ignore}</p>
+<p><a href="${WEBSITE_URL}">${copy.website}</a></p>
 </div></div></body></html>`;
   return { html, plain, subject:copy.subject };
+}
+
+async function acknowledgementAllowed(email) {
+  try {
+    const recipient = await consumeSharedBudget('quotation-ack-recipient', email.toLowerCase(), 3, ACK_WINDOW_MS);
+    if (!recipient.allowed) return false;
+    const total = await consumeSharedBudget('quotation-ack-total', 'website', 30, ACK_WINDOW_MS);
+    return total.allowed;
+  } catch {
+    emitMonitoringEvent('email_delivery_failed', 'warning', {
+      route: '/api/quotation', stage: 'customer_acknowledgement', code: 'budget_unavailable'
+    });
+    return false;
+  }
 }
 
 export default async function handler(request, response) {
@@ -397,8 +342,8 @@ export default async function handler(request, response) {
     await sendMonitoringAlert({ category:'quotation_submission_failed', severity:'warning', details:{route:'/api/quotation',stage:'database_storage',code:'network_error'}, dedupeKey:'quotation-storage-network' });
   }
   let acknowledgementSent = false;
-  if (replyTo) {
-    const customerEmail = buildCustomerEmail(payload, reference);
+  if (replyTo && await acknowledgementAllowed(replyTo)) {
+    const customerEmail = buildCustomerEmail(payload.language, reference);
     try {
       const acknowledgementResponse = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -410,19 +355,13 @@ export default async function handler(request, response) {
       });
       acknowledgementSent = acknowledgementResponse.ok;
       if (!acknowledgementResponse.ok) {
-        await sendMonitoringAlert({
-          category: 'email_delivery_failed',
-          severity: 'warning',
-          details: { route: '/api/quotation', stage: 'customer_acknowledgement', status: acknowledgementResponse.status },
-          dedupeKey: `quotation-customer-email:${acknowledgementResponse.status}`
+        emitMonitoringEvent('email_delivery_failed', 'warning', {
+          route: '/api/quotation', stage: 'customer_acknowledgement', status: acknowledgementResponse.status
         });
       }
     } catch {
-      await sendMonitoringAlert({
-        category: 'email_delivery_failed',
-        severity: 'warning',
-        details: { route: '/api/quotation', stage: 'customer_acknowledgement', code: 'network_error' },
-        dedupeKey: 'quotation-customer-email-network'
+      emitMonitoringEvent('email_delivery_failed', 'warning', {
+        route: '/api/quotation', stage: 'customer_acknowledgement', code: 'network_error'
       });
     }
   }

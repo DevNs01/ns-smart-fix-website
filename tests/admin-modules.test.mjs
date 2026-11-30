@@ -65,7 +65,7 @@ test('only unsent draft quotations expose audited editing', () => {
 
 test('quotation delivery reloads the exact reserved snapshot', () => {
   assert.match(api, /bundle = await quotationBundle\(id, session\)/);
-  assert.match(api, /approved_at=eq\.\$\{encodeURIComponent\(deliveryReservationAt\)\}/);
+  assert.match(api, /approved_at=eq\.\$\{encodeURIComponent\(reservedTimestamp\)\}/);
   assert.match(api, /storedRecipient !== recipientEmail/);
   assert.match(api, /Idempotency-Key/);
 });

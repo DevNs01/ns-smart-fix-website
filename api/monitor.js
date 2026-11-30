@@ -1,4 +1,4 @@
-import { consumeSharedBudget, safePath, sendMonitoringAlert } from './monitoring.js';
+import { consumeSharedBudget, emitMonitoringEvent, safePath, sendMonitoringAlert } from './monitoring.js';
 
 const MAX_BODY_BYTES = 4 * 1024;
 const CLIENT_LIMIT_WINDOW_MS = 10 * 60 * 1000;
@@ -7,6 +7,14 @@ const AUTOMATED_CLIENT = /(?:Googlebot|bingbot|DuckDuckBot|YandexBot|Baiduspider
 const BROWSER_ERROR_CODES = new Set([
   'Error', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError',
   'URIError', 'AggregateError', 'DOMException', 'PromiseRejection'
+]);
+const PUBLIC_PAGES = new Set([
+  '/', '/about', '/services', '/products', '/quotation', '/contact', '/faq',
+  '/privacy', '/terms', '/warranty', '/support',
+  '/electrical-wiring-kuala-lumpur', '/network-cabling-kuala-lumpur',
+  '/server-installation-malaysia', '/it-infrastructure-design-malaysia',
+  '/it-product-supply-malaysia', '/web-design-kuala-lumpur', '/tv-bracket-installation-kuala-lumpur',
+  '/minor-renovation-kuala-lumpur', '/delivery-installation-malaysia', '/it-troubleshooting-kuala-lumpur'
 ]);
 
 function authorizedCron(request) {
@@ -33,9 +41,19 @@ function browserErrorCode(type, value) {
 }
 
 function browserErrorSource(value) {
-  const source = String(value || '');
+  const source = String(value || '').split(/[?#]/, 1)[0];
   if (['third_party', 'inline_or_unknown'].includes(source)) return source;
-  return source.startsWith('/') ? safePath(source) : 'inline_or_unknown';
+  return /^\/assets\/[\w.-]+\.js$/.test(source) && source.length <= 120
+    ? source
+    : 'inline_or_unknown';
+}
+
+function browserPage(value) {
+  const path = safePath(value).replace(/\/$/, '') || '/';
+  if (path === '/admin' || path.startsWith('/admin/')) return '/admin';
+  if (path === '/ms') return path;
+  const publicPath = path.startsWith('/ms/') ? path.slice(3) : path;
+  return PUBLIC_PAGES.has(publicPath) ? path : '/other';
 }
 
 function boundedInteger(value) {
@@ -121,19 +139,14 @@ export default async function handler(request, response) {
   }
   const code = browserErrorCode(body.type, body.code);
   const source = browserErrorSource(body.source);
-  await sendMonitoringAlert({
-    category: body.type,
-    severity: body.type === 'app_load_timeout' ? 'critical' : 'warning',
-    details: {
-      route: safePath(body.page),
-      stage: 'browser',
-      code,
-      source,
-      line: boundedInteger(body.line),
-      column: boundedInteger(body.column),
-      status: 0
-    },
-    dedupeKey: `${body.type}:${safePath(body.page)}:${code}:${source}:${boundedInteger(body.line)}:${boundedInteger(body.column)}`
+  emitMonitoringEvent(body.type, 'warning', {
+    route: browserPage(body.page),
+    stage: 'browser',
+    code,
+    source,
+    line: boundedInteger(body.line),
+    column: boundedInteger(body.column),
+    status: 0
   });
   return response.status(202).json({ ok: true });
 }
