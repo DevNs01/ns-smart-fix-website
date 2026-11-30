@@ -13,6 +13,7 @@ export const QUOTATION_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 const QUOTATION_DELIVERY_TIMEOUT_MS = 15 * 1000;
 const QUOTATION_DELIVERY_RESERVATION_MS = 60 * 1000;
 const ADMIN_REDIRECT_URL = 'https://nssmartfixsolution.com/admin';
+const CAPTCHA_ERROR = 'Complete the security check and try again.';
 
 function json(response, status, body, headers = {}) {
   response.statusCode = status;
@@ -169,6 +170,16 @@ async function enforceAuthRateLimit(request, response) {
 async function readBody(request) {
   if (Buffer.byteLength(JSON.stringify(request.body || {})) > MAX_BODY_BYTES) throw new Error('body');
   return typeof request.body === 'string' ? JSON.parse(request.body) : (request.body || {});
+}
+
+function portalCaptcha(body) {
+  const token = typeof body.captchaToken === 'string' ? body.captchaToken.trim() : '';
+  return token.length > 0 && token.length <= 2048 ? { captcha_token:token } : null;
+}
+
+async function authErrorCode(response) {
+  const error = await response.json().catch(() => null);
+  return error?.error_code || error?.code;
 }
 
 async function profileFor(accessToken, userId) {
@@ -428,10 +439,15 @@ export default async function handler(request, response) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 200) {
         return json(response, 400, { error: 'Enter a valid email address and password.' });
       }
+      const security = portalCaptcha(body);
+      if (!security) return json(response, 400, { error:CAPTCHA_ERROR });
       const authResponse = await supabaseFetch('/auth/v1/token?grant_type=password', {
-        method: 'POST', body: JSON.stringify({ email, password })
+        method: 'POST', body: JSON.stringify({ email, password, gotrue_meta_security:security })
       });
-      if (!authResponse.ok) return json(response, 401, { error: 'The email or password is incorrect.' });
+      if (!authResponse.ok) {
+        if (await authErrorCode(authResponse) === 'captcha_failed') return json(response, 400, { error:CAPTCHA_ERROR });
+        return json(response, 401, { error: 'The email or password is incorrect.' });
+      }
       const session = await authResponse.json();
       const profile = await profileFor(session.access_token, session.user.id);
       if (!profile) return json(response, 403, { error: 'This account is not authorized for staff access.' }, { 'Set-Cookie': clearCookies() });
@@ -445,10 +461,15 @@ export default async function handler(request, response) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return json(response, 400, { error: 'Enter a valid email address.' });
       }
+      const security = portalCaptcha(body);
+      if (!security) return json(response, 400, { error:CAPTCHA_ERROR });
       const redirectTo = encodeURIComponent(process.env.ADMIN_REDIRECT_URL || ADMIN_REDIRECT_URL);
-      await supabaseFetch(`/auth/v1/recover?redirect_to=${redirectTo}`, {
-        method: 'POST', body: JSON.stringify({ email })
+      const recoveryResponse = await supabaseFetch(`/auth/v1/recover?redirect_to=${redirectTo}`, {
+        method: 'POST', body: JSON.stringify({ email, gotrue_meta_security:security })
       });
+      if (!recoveryResponse.ok && await authErrorCode(recoveryResponse) === 'captcha_failed') {
+        return json(response, 400, { error:CAPTCHA_ERROR });
+      }
       return json(response, 200, { ok: true });
     }
 
@@ -462,7 +483,12 @@ export default async function handler(request, response) {
       const updateResponse = await supabaseFetch('/auth/v1/user', {
         method: 'PUT', body: JSON.stringify({ password })
       }, accessToken);
-      if (!updateResponse.ok) return json(response, 401, { error: 'This recovery link is invalid or has expired. Request a new one.' });
+      if (!updateResponse.ok) {
+        if (await authErrorCode(updateResponse) === 'weak_password') {
+          return json(response, 400, { error:'Choose a stronger password that you have not used elsewhere.' });
+        }
+        return json(response, 401, { error: 'This recovery link is invalid or has expired. Request a new one.' });
+      }
       await supabaseFetch('/auth/v1/logout?scope=global', { method: 'POST' }, accessToken).catch(() => {});
       return json(response, 200, { ok: true }, { 'Set-Cookie': clearCookies() });
     }

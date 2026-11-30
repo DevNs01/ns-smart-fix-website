@@ -3,6 +3,7 @@ import { renderFinance } from './admin-finance.js';
 import { addArchiveActions, renderAudit, renderCustomers, renderDashboard, renderPayments, renderQuotationsWithResend, renderReceipts, renderRequests, renderSettings, renderUsers } from './admin-modules.js';
 import { icon } from './admin-icons.js';
 import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './admin-ui.js';
+import { mountPortalCaptcha } from './admin-captcha.js';
 
 const root = document.getElementById('admin-app');
 
@@ -71,6 +72,8 @@ function renderLogin(message = '') {
               <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="200" required>
             </div>
             <div id="login-error" class="form-error" role="alert" ${message ? '' : 'hidden'}>${escapeHtml(message)}</div>
+            <div data-auth-captcha></div>
+            <p class="form-error" data-auth-captcha-status role="status" hidden></p>
             <button class="primary-button" type="submit">Sign in securely</button>
           </form>
           <button class="text-button" id="forgot-password" type="button">Forgot your password?</button>
@@ -81,12 +84,22 @@ function renderLogin(message = '') {
     </main>`;
 
   const form = document.getElementById('login-form');
-  document.getElementById('forgot-password').addEventListener('click', renderRecoveryRequest);
+  const captcha = mountPortalCaptcha(form, 'staff_login');
+  document.getElementById('forgot-password').addEventListener('click', () => {
+    captcha.dispose();
+    renderRecoveryRequest();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = form.querySelector('button');
     const error = document.getElementById('login-error');
     if (!form.reportValidity()) return;
+    const captchaToken = captcha.takeToken();
+    if (!captchaToken) {
+      error.textContent = 'Complete the security check before signing in.';
+      error.hidden = false;
+      return;
+    }
     button.disabled = true;
     button.textContent = 'Signing in…';
     error.hidden = true;
@@ -94,14 +107,17 @@ function renderLogin(message = '') {
       const fields = new FormData(form);
       const session = await api('login', {
         method: 'POST',
-        body: JSON.stringify({ email: fields.get('email'), password: fields.get('password') })
+        body: JSON.stringify({ email: fields.get('email'), password: fields.get('password'), captchaToken })
       });
+      captcha.dispose();
       renderPortal(session.profile);
     } catch (loginError) {
       error.textContent = loginError.message;
       error.hidden = false;
       button.disabled = false;
       button.textContent = 'Sign in securely';
+    } finally {
+      captcha.reset();
     }
   });
 }
@@ -118,24 +134,37 @@ function renderRecoveryRequest() {
         <form id="recovery-form" novalidate>
           <div class="field"><label for="recovery-email">Email address</label><input id="recovery-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
           <div id="recovery-status" class="form-error" role="status" hidden></div>
+          <div data-auth-captcha></div>
+          <p class="form-error" data-auth-captcha-status role="status" hidden></p>
           <button class="primary-button" type="submit">Send recovery email</button>
         </form>
         <button class="text-button" id="back-to-login" type="button">← Back to sign in</button>
       </div></section>
     </main>`;
-  document.getElementById('back-to-login').addEventListener('click', () => renderLogin());
   const form = document.getElementById('recovery-form');
+  const captcha = mountPortalCaptcha(form, 'staff_recovery');
+  document.getElementById('back-to-login').addEventListener('click', () => {
+    captcha.dispose();
+    renderLogin();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!form.reportValidity()) return;
     const button = form.querySelector('button[type=submit]');
     const status = document.getElementById('recovery-status');
+    const captchaToken = captcha.takeToken();
+    if (!captchaToken) {
+      status.classList.remove('success-message');
+      status.textContent = 'Complete the security check before requesting a recovery link.';
+      status.hidden = false;
+      return;
+    }
     button.disabled = true;
     button.textContent = 'Sending…';
     status.hidden = true;
     try {
       const fields = new FormData(form);
-      await api('recover', { method: 'POST', body: JSON.stringify({ email: fields.get('email') }) });
+      await api('recover', { method: 'POST', body: JSON.stringify({ email: fields.get('email'), captchaToken }) });
       status.classList.add('success-message');
       status.textContent = 'If this is an authorized account, a recovery email has been sent. Please check your inbox and junk folder.';
       status.hidden = false;
@@ -145,6 +174,7 @@ function renderRecoveryRequest() {
       status.textContent = error.message;
       status.hidden = false;
     } finally {
+      captcha.reset();
       button.disabled = false;
       button.textContent = 'Send recovery email';
     }
