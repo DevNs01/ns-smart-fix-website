@@ -84,9 +84,6 @@ function renderLogin(message = '') {
   root.innerHTML = `
     <main class="login-page login-page--entry">
       <section class="login-brand" aria-label="NS Smart Fix Solution staff portal">
-        <a href="/" class="brand-link" aria-label="Return to NS Smart Fix Solution website">
-          <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution">
-        </a>
         <div class="login-brand-copy">
           <h1>Your business.<br>All in one place.</h1>
           <p>Manage customers, quotations, invoices and payments with clarity.</p>
@@ -126,8 +123,13 @@ function renderLogin(message = '') {
       </section>
       <section class="login-panel">
         <div class="login-card">
-          <span class="eyebrow">STAFF PORTAL</span>
-          <h2>Welcome back</h2>
+          <header class="login-card-header">
+            <span class="eyebrow">STAFF PORTAL</span>
+            <h2>Welcome back</h2>
+            <a href="/" class="login-card-logo" aria-label="Return to NS Smart Fix Solution website">
+              <img src="/assets/ns-smart-fix-logo-transparent.png" width="800" height="600" alt="NS Smart Fix Solution">
+            </a>
+          </header>
           <p>Sign in to your NS Smart Fix account.</p>
           <form id="login-form" novalidate>
             <div class="field">

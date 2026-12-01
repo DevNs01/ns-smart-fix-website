@@ -114,16 +114,9 @@
   justify-content: flex-start;
   gap: clamp(28px, 4vh, 54px);
   padding: clamp(32px, 5.2vw, 78px) clamp(30px, 6vw, 92px);
+  padding-block-start: clamp(110px, 14.5vw, 210px);
   background: transparent;
 }
-.login-page--entry .brand-link {
-  width: clamp(116px, 10vw, 150px);
-  padding: 9px;
-  border-radius: 2px;
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
-}
-.login-page--entry .brand-link img { width: 100%; }
 .login-brand-copy { max-width: 560px; }
 .login-page--entry .login-brand h1 {
   max-width: 560px;
@@ -261,6 +254,21 @@
   background: rgba(255, 255, 255, .985);
   box-shadow: 0 25px 80px rgba(0, 0, 0, .32);
 }
+.login-card-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  column-gap: 10px;
+  align-items: start;
+}
+.login-card-logo {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: block;
+  width: clamp(68px, 9vw, 116px);
+  border-radius: 4px;
+}
+.login-card-logo img { display: block; width: 100%; height: auto; }
 .login-page--entry .eyebrow { font-size: .75rem; letter-spacing: .14em; }
 .login-page--entry .login-card h2 {
   margin: 13px 0 8px;
@@ -381,7 +389,7 @@
 }
 @media (max-width: 760px) and (min-width: 561px) {
   .login-page--entry { grid-template-columns: 52fr 48fr; }
-  .login-page--entry .login-brand { min-height: 100svh; padding: 28px 24px; }
+  .login-page--entry .login-brand { min-height: 100svh; padding: 100px 24px 28px; }
   .login-page--entry .login-panel { padding: 14px; }
   .login-page--entry .login-card { padding: 24px 22px; }
   .login-page--entry .login-card > p:not(.login-help) { margin-bottom: 20px; }
@@ -397,11 +405,9 @@
   .login-page--entry { display: block; overflow: visible; }
   .login-page--entry::before { position: fixed; }
   .login-page--entry .login-brand {
-    min-height: 310px;
-    gap: 24px;
-    padding: 28px 22px 44px;
+    min-height: 0;
+    padding: 32px 22px 48px;
   }
-  .login-page--entry .brand-link { width: 112px; }
   .login-page--entry .login-brand h1 { margin-bottom: 14px; font-size: clamp(2.25rem, 11vw, 3rem); }
   .login-page--entry .login-brand p { font-size: 1rem; }
   .login-product-visual { display: none; }
@@ -409,8 +415,7 @@
   .login-page--entry .login-card { padding: 28px 20px; border-radius: 15px; }
 }
 @media (max-height: 680px) and (min-width: 561px) {
-  .login-page--entry .login-brand { gap: 18px; padding-block: 20px; }
-  .login-page--entry .brand-link { width: 100px; padding: 6px; }
+  .login-page--entry .login-brand { gap: 18px; padding-block: clamp(52px, 12vh, 76px) 20px; }
   .login-page--entry .login-brand h1 { margin-bottom: 10px; font-size: clamp(2rem, 4.1vw, 3rem); }
   .login-page--entry .login-brand p { font-size: .88rem; }
   .login-product-visual { height: 180px; min-height: 180px; }
