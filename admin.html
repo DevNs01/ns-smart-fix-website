@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0B1F33">
   <title>Staff Portal | NS Smart Fix Solution</title>
   <link rel="icon" href="/assets/ns-smart-fix-logo.png">
+  <script src="/admin-startup.js"></script>
   <link rel="stylesheet" href="/src/admin.css">
   <link rel="stylesheet" href="/src/admin-mobile.css">
 </head>
@@ -15,8 +16,9 @@
   <noscript>This secure staff portal requires JavaScript.</noscript>
   <div id="admin-app" aria-live="polite">
     <div class="admin-loading" role="status">
-      <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution">
-      <p>Checking secure session…</p>
+      <img src="/assets/ns-smart-fix-logo-transparent.png" width="150" alt="NS Smart Fix Solution">
+      <p id="admin-startup-message">Checking secure session…</p>
+      <a id="admin-startup-retry" href="/admin" hidden>Try again</a>
     </div>
   </div>
   <script type="module" src="/src/admin.js"></script>
