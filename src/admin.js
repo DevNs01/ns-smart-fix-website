@@ -82,57 +82,95 @@ function renderLogin(message = '') {
   stopIdleMonitor = undefined;
   root.hidden = false;
   root.innerHTML = `
-    <main class="login-page">
+    <main class="login-page login-page--entry">
       <section class="login-brand" aria-label="NS Smart Fix Solution staff portal">
         <a href="/" class="brand-link" aria-label="Return to NS Smart Fix Solution website">
           <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution">
         </a>
-        <div>
-          <span class="eyebrow">SECURE BUSINESS PORTAL</span>
-          <h1>Manage work with clarity.</h1>
-          <p>A private workspace for customers, quotations, invoices, payments and business records.</p>
+        <div class="login-brand-copy">
+          <h1>Your business.<br>All in one place.</h1>
+          <p>Manage customers, quotations, invoices and payments with clarity.</p>
         </div>
-        <ul class="login-points">
-          <li><span>✓</span> Authorized staff access only</li>
-          <li><span>✓</span> Protected by database permissions</li>
-          <li><span>✓</span> Activity recorded for accountability</li>
-        </ul>
+        <div class="login-product-visual" aria-hidden="true">
+          <div class="login-visual-rail">
+            <span class="active">${icon('dashboard')}</span>
+            <span>${icon('customers')}</span>
+            <span>${icon('quotations')}</span>
+            <span>${icon('payments')}</span>
+            <span>${icon('settings')}</span>
+          </div>
+          <div class="login-visual-window">
+            <div class="login-visual-topbar"><i></i><i></i><i></i></div>
+            <div class="login-visual-list">
+              <div class="login-visual-row">
+                <span>${icon('quotations')}</span>
+                <div><strong>Quotations</strong><i></i><i></i></div>
+                <b></b>
+              </div>
+              <div class="login-visual-row">
+                <span>${icon('invoices')}</span>
+                <div><strong>Invoices</strong><i></i><i></i></div>
+                <b></b>
+              </div>
+              <div class="login-visual-row">
+                <span>${icon('payments')}</span>
+                <div><strong>Payments</strong><i></i><i></i></div>
+                <b></b>
+              </div>
+            </div>
+          </div>
+          <span class="login-orbit-dot dot-one"></span>
+          <span class="login-orbit-dot dot-two"></span>
+          <span class="login-orbit-dot dot-three"></span>
+        </div>
       </section>
       <section class="login-panel">
         <div class="login-card">
-          <span class="eyebrow">STAFF SIGN IN</span>
+          <span class="eyebrow">STAFF PORTAL</span>
           <h2>Welcome back</h2>
-          <p>Enter your authorized NS Smart Fix account.</p>
+          <p>Sign in to your NS Smart Fix account.</p>
           <form id="login-form" novalidate>
             <div class="field">
               <label for="email">Email address</label>
-              <input id="email" name="email" type="email" autocomplete="username" maxlength="254" required>
+              <input id="email" name="email" type="email" autocomplete="username" maxlength="254" placeholder="you@company.com" required>
             </div>
             <div class="field">
               <label for="password">Password</label>
-              <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="200" required>
+              <div class="password-input">
+                <input id="password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="200" placeholder="Enter your password" required>
+                <button class="password-toggle" id="password-toggle" type="button" aria-label="Show password" aria-pressed="false">${icon('eye')}</button>
+              </div>
+              <button class="login-forgot" id="forgot-password" type="button">Forgot password?</button>
             </div>
             <div id="login-error" class="form-error" role="alert" ${message ? '' : 'hidden'}>${escapeHtml(message)}</div>
-            <div data-auth-captcha></div>
+            <div class="captcha-label">Security verification</div>
+            <div class="login-captcha" data-auth-captcha></div>
             <p class="form-error" data-auth-captcha-status role="status" hidden></p>
-            <button class="primary-button" type="submit">Sign in securely</button>
+            <button class="primary-button" type="submit">Sign in</button>
           </form>
-          <button class="text-button" id="forgot-password" type="button">Forgot your password?</button>
-          <p class="login-help">Access is limited to active Admin and Staff accounts. Contact the administrator if you cannot sign in.</p>
-          <a class="back-link" href="/">← Return to public website</a>
+          <p class="login-help">Access is limited to authorised Admin and Staff accounts.<span>Need help? Contact your administrator.</span></p>
+          <a class="back-link" href="/">Return to website</a>
         </div>
       </section>
     </main>`;
 
   const form = document.getElementById('login-form');
   const captcha = mountPortalCaptcha(form, 'staff_login');
+  const password = document.getElementById('password');
+  const passwordToggle = document.getElementById('password-toggle');
+  passwordToggle.addEventListener('click', () => {
+    const isVisible = password.type === 'text';
+    password.type = isVisible ? 'password' : 'text';
+    passwordToggle.setAttribute('aria-pressed', String(!isVisible));
+    passwordToggle.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
+  });
   document.getElementById('forgot-password').addEventListener('click', () => {
     captcha.dispose();
     renderRecoveryRequest();
   });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = form.querySelector('button');
+    const button = form.querySelector('button[type=submit]');
     const error = document.getElementById('login-error');
     if (!form.reportValidity()) return;
     const captchaToken = captcha.takeToken();
@@ -156,7 +194,7 @@ function renderLogin(message = '') {
       error.textContent = loginError.message;
       error.hidden = false;
       button.disabled = false;
-      button.textContent = 'Sign in securely';
+      button.textContent = 'Sign in';
     } finally {
       captcha.reset();
     }
