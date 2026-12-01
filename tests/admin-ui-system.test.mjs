@@ -51,6 +51,16 @@ test('portal-wide states and actions meet the shared interaction standard', () =
   assert.match(css, /settings-guide/);
 });
 
+test('staff sign-in uses the responsive branded entry layout and accessible controls', () => {
+  assert.match(shell, /login-page login-page--entry/);
+  assert.match(shell, /class="password-toggle"[^>]+aria-label="Show password"[^>]+aria-pressed="false"/);
+  assert.match(shell, /password\.type = isVisible \? 'password' : 'text'/);
+  assert.match(shell, /querySelector\('button\[type=submit\]'\)/);
+  assert.match(css, /@media \(max-width: 560px\)[\s\S]+\.login-product-visual \{ display: none; \}/);
+  assert.match(css, /\.login-visual-window \{ left: 76px; \}/);
+  assert.doesNotMatch(css, /inset-left/);
+});
+
 test('dashboard follows the approved financial command-centre layout', () => {
   for (const className of ['dashboard-metric-grid','dashboard-kpi-card','dashboard-work-queue','dashboard-queue-row','dashboard-collection']) {
     assert.match(modules, new RegExp(className));
