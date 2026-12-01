@@ -53,6 +53,10 @@ test('portal-wide states and actions meet the shared interaction standard', () =
 
 test('staff sign-in uses the responsive branded entry layout and accessible controls', () => {
   assert.match(shell, /login-page login-page--entry/);
+  const entry = shell.slice(shell.indexOf('function renderLogin('), shell.indexOf('function renderRecoveryRequest('));
+  const [brandPanel, cardPanel] = entry.split('<section class="login-panel">');
+  assert.doesNotMatch(brandPanel, /<img\b/);
+  assert.match(cardPanel, /<header class="login-card-header">[\s\S]*?<a [^>]*class="login-card-logo"[^>]*>\s*<img src="\/assets\/ns-smart-fix-logo-transparent\.png"/);
   assert.match(shell, /class="password-toggle"[^>]+aria-label="Show password"[^>]+aria-pressed="false"/);
   assert.match(shell, /password\.type = isVisible \? 'password' : 'text'/);
   assert.match(shell, /querySelector\('button\[type=submit\]'\)/);

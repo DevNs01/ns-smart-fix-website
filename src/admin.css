@@ -111,19 +111,11 @@
   position: relative;
   z-index: 1;
   min-width: 0;
-  justify-content: flex-start;
+  justify-content: center;
   gap: clamp(28px, 4vh, 54px);
   padding: clamp(32px, 5.2vw, 78px) clamp(30px, 6vw, 92px);
   background: transparent;
 }
-.login-page--entry .brand-link {
-  width: clamp(116px, 10vw, 150px);
-  padding: 9px;
-  border-radius: 2px;
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, .16);
-}
-.login-page--entry .brand-link img { width: 100%; }
 .login-brand-copy { max-width: 560px; }
 .login-page--entry .login-brand h1 {
   max-width: 560px;
@@ -261,6 +253,17 @@
   background: rgba(255, 255, 255, .985);
   box-shadow: 0 25px 80px rgba(0, 0, 0, .32);
 }
+.login-card-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.login-card-logo img {
+  display: block;
+  width: clamp(72px, 8vw, 112px);
+  height: auto;
+}
 .login-page--entry .eyebrow { font-size: .75rem; letter-spacing: .14em; }
 .login-page--entry .login-card h2 {
   margin: 13px 0 8px;
@@ -397,11 +400,10 @@
   .login-page--entry { display: block; overflow: visible; }
   .login-page--entry::before { position: fixed; }
   .login-page--entry .login-brand {
-    min-height: 310px;
+    min-height: 0;
     gap: 24px;
     padding: 28px 22px 44px;
   }
-  .login-page--entry .brand-link { width: 112px; }
   .login-page--entry .login-brand h1 { margin-bottom: 14px; font-size: clamp(2.25rem, 11vw, 3rem); }
   .login-page--entry .login-brand p { font-size: 1rem; }
   .login-product-visual { display: none; }
@@ -410,7 +412,6 @@
 }
 @media (max-height: 680px) and (min-width: 561px) {
   .login-page--entry .login-brand { gap: 18px; padding-block: 20px; }
-  .login-page--entry .brand-link { width: 100px; padding: 6px; }
   .login-page--entry .login-brand h1 { margin-bottom: 10px; font-size: clamp(2rem, 4.1vw, 3rem); }
   .login-page--entry .login-brand p { font-size: .88rem; }
   .login-product-visual { height: 180px; min-height: 180px; }
