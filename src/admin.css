@@ -386,7 +386,7 @@
   .login-page--entry .login-card { padding: 24px 22px; }
   .login-page--entry .login-card > p:not(.login-help) { margin-bottom: 20px; }
   .login-product-visual { height: 210px; }
-  .login-visual-window { inset-left: 76px; }
+  .login-visual-window { left: 76px; }
   .login-visual-rail { left: 12px; gap: 4px; }
   .login-visual-rail span { height: 29px; }
   .login-visual-topbar { height: 28px; padding-block: 10px; }
