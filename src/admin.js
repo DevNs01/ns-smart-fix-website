@@ -5,6 +5,7 @@ import { icon } from './admin-icons.js';
 import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './admin-ui.js';
 import { mountPortalCaptcha } from './admin-captcha.js';
 import { renderStaffMfa } from './admin-mfa.js';
+import { portalEntryVisual } from './admin-entry-visual.js';
 import { monitorPortalIdle } from './admin-idle.js';
 import { phoneNavigationMarkup, wirePhoneNavigation } from './admin-mobile.js';
 
@@ -88,38 +89,7 @@ function renderLogin(message = '') {
           <h1>Your business.<br>All in one place.</h1>
           <p>Manage customers, quotations, invoices and payments with clarity.</p>
         </div>
-        <div class="login-product-visual" aria-hidden="true">
-          <div class="login-visual-rail">
-            <span class="active">${icon('dashboard')}</span>
-            <span>${icon('customers')}</span>
-            <span>${icon('quotations')}</span>
-            <span>${icon('payments')}</span>
-            <span>${icon('settings')}</span>
-          </div>
-          <div class="login-visual-window">
-            <div class="login-visual-topbar"><i></i><i></i><i></i></div>
-            <div class="login-visual-list">
-              <div class="login-visual-row">
-                <span>${icon('quotations')}</span>
-                <div><strong>Quotations</strong><i></i><i></i></div>
-                <b></b>
-              </div>
-              <div class="login-visual-row">
-                <span>${icon('invoices')}</span>
-                <div><strong>Invoices</strong><i></i><i></i></div>
-                <b></b>
-              </div>
-              <div class="login-visual-row">
-                <span>${icon('payments')}</span>
-                <div><strong>Payments</strong><i></i><i></i></div>
-                <b></b>
-              </div>
-            </div>
-          </div>
-          <span class="login-orbit-dot dot-one"></span>
-          <span class="login-orbit-dot dot-two"></span>
-          <span class="login-orbit-dot dot-three"></span>
-        </div>
+        ${portalEntryVisual}
       </section>
       <section class="login-panel">
         <div class="login-card">

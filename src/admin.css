@@ -431,3 +431,89 @@
   .login-page--entry .primary-button { min-height: 42px; }
   .login-page--entry .login-help { margin: 12px 0 8px !important; padding-top: 10px; }
 }
+
+.login-page--mfa .login-brand { gap: clamp(16px, 3vh, 30px); }
+.login-page--mfa .brand-link {
+  align-self: flex-start;
+  width: clamp(102px, 11vw, 148px);
+  padding: 5px 8px;
+  border-radius: 4px;
+}
+.login-page--mfa .brand-link img { width: 100%; }
+.login-page--mfa .login-brand h1 { font-size: clamp(2rem, 4vw, 4rem); }
+.login-page--mfa .login-help {
+  padding-top: 0;
+  border-top: 0;
+  font-size: .875rem !important;
+}
+.mfa-footer {
+  padding-top: 8px;
+  border-top: 1px solid #e1e6eb;
+}
+.mfa-footer .text-button {
+  display: block;
+  min-height: 44px;
+  margin: 0 auto;
+  padding-inline: 12px;
+  color: #21345d;
+}
+#mfa-setup { margin: 16px 0 20px; }
+#mfa-setup p { line-height: 1.5; }
+#mfa-setup summary { cursor: pointer; }
+.login-page--mfa .field select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #cdd5df;
+  border-radius: 9px;
+  background-color: #fff;
+  color: #121b27;
+  font: inherit;
+}
+.mfa-code-entry { position: relative; border-radius: 9px; }
+.mfa-code-cells {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(4px, .6vw, 9px);
+}
+.mfa-code-cell {
+  display: grid;
+  place-items: center;
+  min-height: clamp(44px, 4.4vw, 56px);
+  border: 1px solid #899aad;
+  border-radius: 8px;
+  background: #edf1f5;
+  color: #111827;
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.login-page--mfa .field .mfa-code-entry input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.mfa-code-entry:focus-within {
+  outline: 2px solid #a65f00;
+  outline-offset: 3px;
+}
+.mfa-code-entry:focus-within .mfa-code-cell[data-current] {
+  border-color: #a65f00;
+  background: #fff0cf;
+}
+.mfa-code-entry:focus-within .mfa-code-cell[data-current]:empty::after {
+  width: 2px;
+  height: 1em;
+  background: currentColor;
+  content: '';
+}
+
+@media (min-width: 561px) and (min-height: 681px) {
+  .login-page--mfa .login-product-visual { height: clamp(260px, 34vh, 340px); }
+}
+@media (max-width: 560px) {
+  .login-page--mfa .login-brand { padding-block: 20px 40px; }
+  .login-page--mfa .brand-link { width: 90px; }
+  .login-page--mfa .login-brand h1 { font-size: clamp(1.8rem, 8vw, 2.55rem); }
+}
