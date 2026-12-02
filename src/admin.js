@@ -6,8 +6,24 @@ import { enhanceAdminModule, enhanceAdminShell, observeAdminModules } from './ad
 import { mountPortalCaptcha } from './admin-captcha.js';
 import { renderStaffMfa } from './admin-mfa.js';
 import { portalEntryVisual } from './admin-entry-visual.js';
+import { initializeStaffErrorTracking } from './admin-sentry.js';
 import { monitorPortalIdle } from './admin-idle.js';
 import { phoneNavigationMarkup, wirePhoneNavigation } from './admin-mobile.js';
+
+if (import.meta.env.VITE_STAFF_SENTRY_DSN) {
+  initializeStaffErrorTracking({
+    dsn: import.meta.env.VITE_STAFF_SENTRY_DSN,
+    environment: import.meta.env.VITE_STAFF_SENTRY_ENVIRONMENT || import.meta.env.VITE_VERCEL_ENV ||
+      (import.meta.env.DEV ? 'development' : 'production'),
+    release: import.meta.env.VITE_STAFF_SENTRY_RELEASE || import.meta.env.VITE_VERCEL_GIT_COMMIT_SHA,
+    origin: window.location.origin
+  });
+
+  if (import.meta.env.VITE_STAFF_SENTRY_ENVIRONMENT === 'preview' &&
+      new URLSearchParams(window.location.search).get('sentry-preview-check') === 'staff-error-20261202') {
+    setTimeout(() => { throw new Error('Staff portal Sentry preview verification'); }, 250);
+  }
+}
 
 const root = document.getElementById('admin-app');
 let stopIdleMonitor;
