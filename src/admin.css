@@ -433,13 +433,6 @@
 }
 
 .login-page--mfa .login-brand { gap: clamp(16px, 3vh, 30px); }
-.login-page--mfa .brand-link {
-  align-self: flex-start;
-  width: clamp(102px, 11vw, 148px);
-  padding: 5px 8px;
-  border-radius: 4px;
-}
-.login-page--mfa .brand-link img { width: 100%; }
 .login-page--mfa .login-brand h1 { font-size: clamp(2rem, 4vw, 4rem); }
 .login-page--mfa .login-help {
   padding-top: 0;
@@ -514,6 +507,5 @@
 }
 @media (max-width: 560px) {
   .login-page--mfa .login-brand { padding-block: 20px 40px; }
-  .login-page--mfa .brand-link { width: 90px; }
   .login-page--mfa .login-brand h1 { font-size: clamp(1.8rem, 8vw, 2.55rem); }
 }

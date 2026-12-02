@@ -8,9 +8,6 @@ export function renderStaffMfa(root, auth, { api, onVerified, onExpired }) {
   root.innerHTML = `
     <main class="login-page login-page--entry login-page--mfa">
       <section class="login-brand" aria-label="NS Smart Fix Solution staff portal">
-        <a href="/" class="brand-link" aria-label="Return to NS Smart Fix Solution website">
-          <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution" width="800" height="600">
-        </a>
         <div class="login-brand-copy">
           <h1>One more step.<br>You're nearly in.</h1>
           <p>An extra layer of protection for your NS Smart Fix workspace.</p>
@@ -18,8 +15,15 @@ export function renderStaffMfa(root, auth, { api, onVerified, onExpired }) {
         ${portalEntryVisual}
       </section>
       <section class="login-panel"><div class="login-card">
-        <span class="eyebrow">TWO-FACTOR AUTHENTICATION</span>
-        <h2>${needsSetup ? 'Set up your authenticator' : "Verify it's you"}</h2>
+        <header class="login-card-header">
+          <div>
+            <span class="eyebrow">TWO-FACTOR AUTHENTICATION</span>
+            <h2>${needsSetup ? 'Set up your authenticator' : "Verify it's you"}</h2>
+          </div>
+          <a href="/" class="login-card-logo" aria-label="Return to NS Smart Fix Solution website">
+            <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution" width="800" height="600">
+          </a>
+        </header>
         <p>${needsSetup ? 'Add NS Smart Fix Portal to your authenticator app before continuing.' : 'Open your authenticator app and enter the current six-digit code.'}</p>
         <div ${needsSetup ? '' : 'hidden'}>
           <button id="mfa-enroll" type="button" class="primary-button">Start setup</button>

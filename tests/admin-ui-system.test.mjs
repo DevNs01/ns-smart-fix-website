@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const shell = readFileSync(new URL('../src/admin.js', import.meta.url), 'utf8');
+const mfa = readFileSync(new URL('../src/admin-mfa.js', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/admin-ui.js', import.meta.url), 'utf8');
 const icons = readFileSync(new URL('../src/admin-icons.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/admin.css', import.meta.url), 'utf8');
@@ -10,6 +11,7 @@ const invoices = readFileSync(new URL('../src/admin-invoices.js', import.meta.ur
 const modules = readFileSync(new URL('../src/admin-modules.js', import.meta.url), 'utf8');
 
 const moduleKeys = ['dashboard','customers','requests','quotations','invoices','payments','receipts','settings','users','audit'];
+const cardHeaderLogo = /<header class="login-card-header">[\s\S]*?<a [^>]*class="login-card-logo"[^>]*>\s*<img src="\/assets\/ns-smart-fix-logo-transparent\.png"/;
 
 test('every admin module uses the shared portal metadata and enhancement layer', () => {
   for (const key of moduleKeys) {
@@ -56,13 +58,19 @@ test('staff sign-in uses the responsive branded entry layout and accessible cont
   const entry = shell.slice(shell.indexOf('function renderLogin('), shell.indexOf('function renderRecoveryRequest('));
   const [brandPanel, cardPanel] = entry.split('<section class="login-panel">');
   assert.doesNotMatch(brandPanel, /<img\b/);
-  assert.match(cardPanel, /<header class="login-card-header">[\s\S]*?<a [^>]*class="login-card-logo"[^>]*>\s*<img src="\/assets\/ns-smart-fix-logo-transparent\.png"/);
+  assert.match(cardPanel, cardHeaderLogo);
   assert.match(shell, /class="password-toggle"[^>]+aria-label="Show password"[^>]+aria-pressed="false"/);
   assert.match(shell, /password\.type = isVisible \? 'password' : 'text'/);
   assert.match(shell, /querySelector\('button\[type=submit\]'\)/);
   assert.match(css, /@media \(max-width: 560px\)[\s\S]+\.login-product-visual \{ display: none; \}/);
   assert.match(css, /\.login-visual-window \{ left: 76px; \}/);
   assert.doesNotMatch(css, /inset-left/);
+});
+
+test('authenticator screens position the logo in the card header like sign-in', () => {
+  const [brandPanel, cardPanel] = mfa.split('<section class="login-panel">');
+  assert.doesNotMatch(brandPanel, /<img\b/);
+  assert.match(cardPanel, cardHeaderLogo);
 });
 
 test('dashboard follows the approved financial command-centre layout', () => {
