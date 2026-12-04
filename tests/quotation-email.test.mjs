@@ -143,7 +143,8 @@ test('customer acknowledgement includes the reference, response time and website
   assert.match(html, /within one business day/);
   assert.match(html, /ns-smart-fix-logo-transparent\.png/);
   assert.match(html, /alt="NS Smart Fix Solution"/);
-  assert.match(html, /https:\/\/nssmartfixsolution\.com/);
+  const websiteLink = html.match(/<a href="([^"]+)">Visit Our Website<\/a>/);
+  assert.equal(websiteLink?.[1], 'https://nssmartfixsolution.com');
   assert.match(plain, /If you did not submit this request/);
 });
 
@@ -152,6 +153,8 @@ test('Bahasa Melayu acknowledgement uses translated customer-facing content', ()
   assert.match(subject, /Pengesahan Permohonan Sebut Harga/);
   assert.match(html, /Permohonan Sebut Harga Diterima/);
   assert.match(html, /dalam tempoh satu hari bekerja/);
+  const websiteLink = html.match(/<a href="([^"]+)">Layari Laman Web Kami<\/a>/);
+  assert.equal(websiteLink?.[1], 'https://nssmartfixsolution.com');
   assert.match(plain, /Nombor rujukan: NSQ-TEST-789/);
   assert.match(plain, /abaikan e-mel ini/);
 });

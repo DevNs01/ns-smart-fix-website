@@ -91,7 +91,19 @@ export function wireMobileQuotations(scope, data, { api, role, openDraft, openDe
       quickFilters.push([filter, statuses[filter] || 'Expiring soon']);
       counts[filter] = filter === 'expiring' ? soon : quotations.filter(q=>q.status===filter).length;
     }
-    chips.innerHTML = quickFilters.map(([key,label])=>`<button type="button" data-quote-filter="${key}" aria-pressed="${filter===key}">${label} <span>${counts[key]}</span></button>`).join('');
+    const filterButtons = quickFilters.map(([key, label]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.quoteFilter = key;
+      button.setAttribute('aria-pressed', String(filter === key));
+      button.textContent = `${label} `;
+
+      const count = document.createElement('span');
+      count.textContent = String(counts[key]);
+      button.append(count);
+      return button;
+    });
+    chips.replaceChildren(...filterButtons);
     expiry.innerHTML = !query && filter === 'all' && soon ? `<button class="phone-expiry-button" type="button" data-quote-filter="expiring">
       ${icon('clock')}<span>${soon} quotation${soon===1?' expires':'s expire'} in the next 7 days</span>${icon('chevronRight')}</button>` : '';
     list.querySelector('[data-phone-result]').textContent = `${filtered.length} matching quotations`;
