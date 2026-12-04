@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { renderRequests } from '../src/admin-modules.js';
 
 const frontend = readFileSync(new URL('../src/admin-modules.js', import.meta.url), 'utf8');
 const api = readFileSync(new URL('../api/admin-auth.js', import.meta.url), 'utf8');
@@ -89,6 +90,34 @@ test('requests expose a complete accessible detail view', () => {
   assert.match(frontend, /Preferred site visit/);
   assert.match(frontend, /Selected file names/);
   assert.match(frontend, /aria-labelledby="request-detail-title"/);
+});
+
+test('module load failures show a generic message and an operable retry', async t => {
+  const createElement = tagName => Object.assign(new EventTarget(), {
+    tagName,
+    attributes: new Map(),
+    children: [],
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; }
+  });
+  const region = createElement('main');
+  const reload = t.mock.fn();
+  globalThis.document = { createElement, getElementById: id => id === 'portal-content' ? region : null };
+  globalThis.window = { location: { reload } };
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+
+  await renderRequests(async () => { throw new Error('Sample upstream diagnostic'); });
+
+  const [view] = region.children;
+  const [, heading, message, retry] = view.children;
+  assert.equal(region.attributes.get('aria-busy'), 'false');
+  assert.equal(view.attributes.get('role'), 'alert');
+  assert.equal(heading.textContent, 'Requests unavailable');
+  assert.equal(message.textContent, 'This section could not load. Please try again.');
+  assert.equal(retry.textContent, 'Try again');
+  retry.dispatchEvent(new Event('click'));
+  assert.equal(reload.mock.callCount(), 1);
 });
 
 test('financial and audit tables remain authenticated only', () => {
