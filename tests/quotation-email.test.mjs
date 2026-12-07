@@ -130,10 +130,10 @@ test('formatted quotation email includes details and escapes customer HTML', () 
   assert.match(plain, /floor-plan\.pdf/);
 });
 
-test('web design is accepted and formatted as a quotation service', () => {
-  const payload = { ...validPayload, services: ['webdesign'] };
+test('web design and the business portal are accepted and formatted as quotation services', () => {
+  const payload = { ...validPayload, services: ['webdesign', 'business-portal'] };
   assert.equal(validatePayload(payload), '');
-  assert.match(buildEmail(payload, 'NSQ-WEB-001').html, /Web Design &amp; Development/);
+  assert.match(buildEmail(payload, 'NSQ-WEB-001').html, /Web Design &amp; Development, Business Portal/);
 });
 
 test('customer acknowledgement includes the reference, response time and website', () => {
