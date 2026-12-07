@@ -62,8 +62,9 @@ test('staff sign-in uses the responsive branded entry layout and accessible cont
   assert.match(shell, /class="password-toggle"[^>]+aria-label="Show password"[^>]+aria-pressed="false"/);
   assert.match(shell, /password\.type = isVisible \? 'password' : 'text'/);
   assert.match(shell, /querySelector\('button\[type=submit\]'\)/);
-  assert.match(css, /@media \(max-width: 560px\)[\s\S]+\.login-product-visual \{ display: none; \}/);
-  assert.match(css, /\.login-visual-window \{ left: 76px; \}/);
+  assert.match(css, /\.login-page--entry \{[^}]*grid-template-columns: minmax\(0, 34rem\) minmax\(0, 30rem\);[^}]*justify-content: center;/);
+  assert.match(css, /@media \(max-width: 800px\)\s*\{\s*\.login-page--entry \{[^}]*grid-template-columns: minmax\(0, 30rem\);/);
+  assert.match(css, /@media \(max-width: 800px\)[\s\S]+\.login-product-visual \{ display: none; \}/);
   assert.doesNotMatch(css, /inset-left/);
 });
 
