@@ -32,7 +32,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"LocalBusiness","@id":"https://nssmartfixsolution.com/#business","name":"NS Smart Fix Solution","url":"https://nssmartfixsolution.com/","logo":"https://nssmartfixsolution.com/assets/ns-smart-fix-logo.png","image":"https://nssmartfixsolution.com/assets/social-preview.jpg","email":"admin@nssmartfixsolution.com","telephone":"+60162119969","address":{"@type":"PostalAddress","streetAddress":"5, Jalan Bangsar Utama 1","addressLocality":"Bangsar","postalCode":"59000","addressRegion":"Kuala Lumpur","addressCountry":"MY"},"areaServed":{"@type":"AdministrativeArea","name":"Peninsular Malaysia"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],"opens":"09:00","closes":"18:00"}],"knowsLanguage":["en","ms"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Electrical, IT and Web Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Electrical Wiring"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Network Cabling"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Server and IT Infrastructure"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"IT Product Supply"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"TV Bracket Installation"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Web Design and Development"}}]}}
+{"@context":"https://schema.org","@type":"LocalBusiness","@id":"https://nssmartfixsolution.com/#business","name":"NS Smart Fix Solution","url":"https://nssmartfixsolution.com/","logo":"https://nssmartfixsolution.com/assets/ns-smart-fix-logo.png","image":"https://nssmartfixsolution.com/assets/social-preview.jpg","email":"admin@nssmartfixsolution.com","telephone":"+60162119969","address":{"@type":"PostalAddress","streetAddress":"5, Jalan Bangsar Utama 1","addressLocality":"Bangsar","postalCode":"59000","addressRegion":"Kuala Lumpur","addressCountry":"MY"},"areaServed":{"@type":"AdministrativeArea","name":"Peninsular Malaysia"},"openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],"opens":"09:00","closes":"18:00"}],"knowsLanguage":["en","ms"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Electrical, IT and Web Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Electrical Wiring"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Network Cabling"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Server and IT Infrastructure"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"IT Product Supply"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"TV Bracket Installation"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Web Design and Development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Business Portal","url":"https://nssmartfixsolution.com/business-portal"}}]}}
 </script>
 <style>
   /* Critical first-paint guard: keep Design Canvas expressions hidden until React commits. */
@@ -232,7 +232,7 @@
   <header style="position:sticky;top:0;z-index:50;background:#FFFFFF;border-bottom:1px solid #E5E9EF;box-shadow:0 1px 3px rgba(11,31,51,0.04);">
     <div class="ns-header-inner" style="max-width:1280px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;">
       <a href="{{ navHref.home }}" aria-label="{{ t.nav.home }}" style="display:flex;align-items:center;gap:10px;cursor:pointer;text-decoration:none;" onClick="{{ goHome }}">
-        <img class="ns-header-logo" src="assets/ns-smart-fix-logo.png" alt="NS Smart Fix Solution logo" style="height:60px;width:auto;object-fit:contain;">
+        <img class="ns-header-logo" src="/assets/ns-smart-fix-logo.png" alt="NS Smart Fix Solution logo" style="height:60px;width:auto;object-fit:contain;">
       </a>
       <nav class="ns-desktop-nav" style="display:flex;align-items:center;gap:22px;">
         <a href="{{ navHref.home }}" aria-current="{{ navCurrent.home }}" style="font-size:14px;font-weight:600;color:{{ navColor.home }};text-decoration:none;cursor:pointer;" onClick="{{ nav.home }}">{{ t.nav.home }}</a>
@@ -542,8 +542,16 @@
           <a href="{{ navHref.services }}" onClick="{{ nav.services }}" style="display:inline-block;color:#AFC5D8;font-size:13px;font-weight:700;text-decoration:none;margin-bottom:18px;">← {{ allServicesLabel }}</a>
           <h1 style="font-family:'Manrope',sans-serif;font-size:42px;line-height:1.15;font-weight:800;color:#FFFFFF;margin:0 0 16px;">{{ activeService.heading }}</h1>
           <p style="font-size:17px;color:#C9D6E5;line-height:1.7;margin:0;">{{ activeService.desc }}</p>
+          <sc-if value="{{ activeService.demoHref }}">
+            <a href="{{ activeService.demoHref }}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;background:#F59E0B;border-radius:9px;padding:14px 24px;margin-top:24px;font-size:14px;font-weight:800;color:#0B1F33;text-decoration:none;">{{ activeService.demoLabel }}</a>
+          </sc-if>
         </div>
-        <img src="{{ activeService.image }}" alt="{{ activeService.imageAlt }}" style="width:100%;height:310px;object-fit:cover;border-radius:18px;box-shadow:0 24px 55px rgba(0,0,0,.24);">
+        <figure style="min-width:0;margin:0;">
+          <img src="{{ activeService.image }}" alt="{{ activeService.imageAlt }}" style="display:block;width:100%;height:{{ activeService.imageHeight }};object-fit:cover;border-radius:18px;box-shadow:0 24px 55px rgba(0,0,0,.24);">
+          <sc-if value="{{ activeService.imageCaption }}">
+            <figcaption style="color:#C9D6E5;font-size:13px;line-height:1.5;margin-top:12px;">{{ activeService.imageCaption }}</figcaption>
+          </sc-if>
+        </figure>
       </div>
     </section>
     <section style="max-width:960px;margin:0 auto;padding:64px 24px 88px;">
@@ -561,7 +569,12 @@
       </sc-if>
       <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:32px;">
         <a href="{{ navHref.quotation }}" onClick="{{ activeService.request }}" style="display:inline-flex;background:#F59E0B;border-radius:9px;padding:14px 24px;font-size:14px;font-weight:800;color:#0B1F33;text-decoration:none;">{{ t.common.requestQuote }}</a>
-        <a href="{{ waLinks.general }}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;background:#25D366;border-radius:9px;padding:14px 24px;font-size:14px;font-weight:800;color:#FFFFFF;text-decoration:none;">{{ t.common.whatsappUs }}</a>
+        <sc-if value="{{ activeService.brochureLabel }}">
+          <a href="/assets/ns-smart-fix-business-portal-brochure.pdf" download="ns-smart-fix-business-portal-brochure.pdf" style="display:inline-flex;background:#EAF4FF;border-radius:9px;padding:14px 24px;font-size:14px;font-weight:800;color:#146CBE;text-decoration:none;">{{ activeService.brochureLabel }}</a>
+        </sc-if>
+        <sc-if value="{{ activeService.generalContact }}">
+          <a href="{{ waLinks.general }}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;background:#25D366;border-radius:9px;padding:14px 24px;font-size:14px;font-weight:800;color:#FFFFFF;text-decoration:none;">{{ t.common.whatsappUs }}</a>
+        </sc-if>
       </div>
     </section>
   </sc-if>
@@ -855,7 +868,7 @@
   <footer style="background:#0B1F33;padding:56px 24px 24px;">
     <div class="ns-footer-grid" style="max-width:1280px;margin:0 auto;display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:32px;">
       <div>
-        <img src="assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution" style="height:64px;margin-bottom:14px;">
+        <img src="/assets/ns-smart-fix-logo-transparent.png" alt="NS Smart Fix Solution" style="height:64px;margin-bottom:14px;">
         <p style="font-size:13.5px;color:#A9B8CB;line-height:1.6;margin:0;">{{ t.footer.desc }}</p>
       </div>
       <div>
@@ -957,7 +970,7 @@ en: {
     successTitle:"Your quotation request has been sent.", successMsg:"Our team received your details by email. You may also contact us through WhatsApp.",
     sendWhatsapp:"Follow Up on WhatsApp",
     budgetOptions:["Below RM1,000","RM1,000 – RM5,000","RM5,000 – RM20,000","RM20,000 – RM50,000","Above RM50,000 / To be discussed"],
-    serviceOptions:[{value:"electrical",label:"Electrical Wiring"},{value:"network",label:"Network Cabling"},{value:"server",label:"Server Setup"},{value:"product",label:"IT Product Supply"},{value:"webdesign",label:"Web Design & Development"},{value:"tv",label:"TV Bracket Installation"},{value:"renovation",label:"Minor Renovation"},{value:"delivery",label:"Delivery"},{value:"troubleshoot",label:"Troubleshooting"}]
+    serviceOptions:[{value:"electrical",label:"Electrical Wiring"},{value:"network",label:"Network Cabling"},{value:"server",label:"Server Setup"},{value:"product",label:"IT Product Supply"},{value:"webdesign",label:"Web Design & Development"},{value:"business-portal",label:"Business Portal"},{value:"tv",label:"TV Bracket Installation"},{value:"renovation",label:"Minor Renovation"},{value:"delivery",label:"Delivery"},{value:"troubleshoot",label:"Troubleshooting"}]
   },
   contact: { title:"Contact Us", call:"Call", addressLabel:"Office Address", address:"5, Jalan Bangsar Utama 1, Bangsar, 59000 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur", hoursLabel:"Business Hours", hours:"9:00 AM – 6:00 PM, Monday – Saturday", areaLabel:"Service Coverage", area:"Peninsular Malaysia — our team serves all regions.", brnLabel:"Business Registration Number (BRN)", brn:"202603189342 (PG0590711-T)" },
   faq: { title:"Frequently Asked Questions", items:[
@@ -1038,7 +1051,7 @@ bm: {
     successTitle:"Permohonan sebut harga anda telah dihantar.", successMsg:"Pasukan kami telah menerima butiran anda melalui e-mel. Anda juga boleh menghubungi kami melalui WhatsApp.",
     sendWhatsapp:"Susulan melalui WhatsApp",
     budgetOptions:["Di bawah RM1,000","RM1,000 – RM5,000","RM5,000 – RM20,000","RM20,000 – RM50,000","Melebihi RM50,000 / Untuk dibincangkan"],
-    serviceOptions:[{value:"electrical",label:"Pendawaian Elektrik"},{value:"network",label:"Pemasangan Kabel Rangkaian"},{value:"server",label:"Pemasangan & Konfigurasi Server"},{value:"product",label:"Pembekalan Produk IT"},{value:"webdesign",label:"Reka Bentuk & Pembangunan Laman Web"},{value:"tv",label:"Pemasangan Pendakap TV"},{value:"renovation",label:"Pengubahsuaian Kecil"},{value:"delivery",label:"Penghantaran"},{value:"troubleshoot",label:"Penyelesaian Masalah"}]
+    serviceOptions:[{value:"electrical",label:"Pendawaian Elektrik"},{value:"network",label:"Pemasangan Kabel Rangkaian"},{value:"server",label:"Pemasangan & Konfigurasi Server"},{value:"product",label:"Pembekalan Produk IT"},{value:"webdesign",label:"Reka Bentuk & Pembangunan Laman Web"},{value:"business-portal",label:"Portal Perniagaan"},{value:"tv",label:"Pemasangan Pendakap TV"},{value:"renovation",label:"Pengubahsuaian Kecil"},{value:"delivery",label:"Penghantaran"},{value:"troubleshoot",label:"Penyelesaian Masalah"}]
   },
   contact: { title:"Hubungi Kami", call:"Telefon", addressLabel:"Alamat Pejabat", address:"5, Jalan Bangsar Utama 1, Bangsar, 59000 Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur", hoursLabel:"Waktu Operasi", hours:"9:00 pagi – 6:00 petang, Isnin – Sabtu", areaLabel:"Liputan Perkhidmatan", area:"Seluruh Semenanjung Malaysia, tertakluk kepada ketersediaan pasukan di lokasi anda.", brnLabel:"Nombor Pendaftaran Perniagaan (BRN)", brn:"202603189342 (PG0590711-T)" },
   faq: { title:"Soalan Lazim", items:[
@@ -1219,10 +1232,10 @@ Dengan mengklik “Saya Bersetuju”, menerima sebut harga, membuat deposit, mem
 
 Versi Bahasa Melayu ini perlu disemak oleh penasihat undang-undang Malaysia yang berkelayakan sebelum digunakan sebagai dokumen undang-undang muktamad.`;
 
-const SERVICE_ICONS = ["⚡","🌐","🖥","🛠","💻","🎨","📺","🏗","🚚","🔧"];
-const SERVICE_KEYS = ["electrical","network","server","itinfra","product","webdesign","tv","renovation","delivery","troubleshoot"];
-const SERVICE_TITLES_EN = ["Electrical Wiring","Network Cabling","Server & IT Infrastructure","IT Infrastructure Design","IT Product Supply","Web Design & Development","TV Bracket Installation","Minor Renovation","Delivery & Installation","Troubleshooting & Maintenance"];
-const SERVICE_TITLES_BM = ["Pendawaian Elektrik","Pemasangan Kabel Rangkaian","Server & Infrastruktur IT","Reka Bentuk Infrastruktur IT","Pembekalan Produk IT","Reka Bentuk & Pembangunan Laman Web","Pemasangan Pendakap TV","Pengubahsuaian Kecil","Penghantaran & Pemasangan","Penyelesaian Masalah & Penyelenggaraan"];
+const SERVICE_ICONS = ["⚡","🌐","🖥","🛠","💻","🎨","▦","📺","🏗","🚚","🔧"];
+const SERVICE_KEYS = ["electrical","network","server","itinfra","product","webdesign","business-portal","tv","renovation","delivery","troubleshoot"];
+const SERVICE_TITLES_EN = ["Electrical Wiring","Network Cabling","Server & IT Infrastructure","IT Infrastructure Design","IT Product Supply","Web Design & Development","Business Portal","TV Bracket Installation","Minor Renovation","Delivery & Installation","Troubleshooting & Maintenance"];
+const SERVICE_TITLES_BM = ["Pendawaian Elektrik","Pemasangan Kabel Rangkaian","Server & Infrastruktur IT","Reka Bentuk Infrastruktur IT","Pembekalan Produk IT","Reka Bentuk & Pembangunan Laman Web","Portal Perniagaan","Pemasangan Pendakap TV","Pengubahsuaian Kecil","Penghantaran & Pemasangan","Penyelesaian Masalah & Penyelenggaraan"];
 const SERVICE_DESC_EN = [
   "New wiring, rewiring, power points, lighting and distribution board work for homes and offices.",
   "Structured cabling — CAT5e/6/6A, LAN points, patch panels, racks and testing.",
@@ -1230,6 +1243,7 @@ const SERVICE_DESC_EN = [
   "Network segmentation, VLAN and access-control planning for growing offices.",
   "Business laptops, desktops, monitors, networking gear and accessories from trusted brands.",
   "Responsive business websites, landing pages and redesigns with clear user experience, basic SEO and reliable deployment.",
+  "Manage customer enquiries, quotations, invoices and payments in one workspace for service businesses and project teams.",
   "Fixed, tilting and full-motion brackets for homes, offices and meeting rooms.",
   "Electrical and network-related small renovation and office preparation work.",
   "Product delivery, installation, testing and handover documentation.",
@@ -1242,6 +1256,7 @@ const SERVICE_DESC_BM = [
   "Perancangan segmentasi rangkaian, VLAN dan kawalan akses untuk pejabat yang sedang berkembang.",
   "Komputer riba perniagaan, desktop, monitor, peralatan rangkaian dan aksesori daripada jenama dipercayai.",
   "Laman web perniagaan responsif, halaman pendaratan dan reka bentuk semula dengan pengalaman pengguna yang jelas, SEO asas dan pelancaran yang boleh dipercayai.",
+  "Urus pertanyaan pelanggan, sebut harga, invois dan bayaran dalam satu ruang kerja untuk perniagaan perkhidmatan dan pasukan projek.",
   "Pendakap jenis tetap, condong dan gerakan penuh untuk kediaman, pejabat dan bilik mesyuarat.",
   "Kerja pengubahsuaian kecil dan persediaan pejabat yang berkaitan dengan sistem elektrik dan rangkaian.",
   "Penghantaran produk, pemasangan, pengujian dan dokumentasi serahan kerja.",
@@ -1254,6 +1269,7 @@ const SERVICE_BULLETS_EN = [
   ["Network segmentation planning","VLAN preparation","Access control planning","Asset identification & labelling","Backup planning"],
   ["Business laptops & desktops","Monitors, keyboards, mouse","Docking stations & chargers","Printers & network switches","Servers, racks & UPS units"],
   ["Responsive business websites","Landing pages & website redesigns","Mobile-friendly UI/UX","Basic on-page SEO setup","Deployment & maintenance support"],
+  ["Organise customer records and website enquiries","Prepare and email PDF quotations","Convert accepted quotations into invoices","Record payments, attach payment proof and issue receipts","Track cash, receivables, payables and project profitability","Manage staff access with authenticator verification and an audit log"],
   ["Fixed / tilting / full-motion","Ceiling mount options","Cable organisation","TV trolley / mobile stand","Meeting room & signage mounting"],
   ["Electrical layout improvement","Additional power points","Cable concealment / trunking","Network point relocation","Small office rearrangement"],
   ["Product delivery","Installation & testing","Equipment positioning","Handover documentation","Post-installation support"],
@@ -1266,13 +1282,14 @@ const SERVICE_BULLETS_BM = [
   ["Perancangan segmentasi rangkaian","Persediaan VLAN","Perancangan kawalan akses","Pengenalan & label aset","Perancangan sandaran"],
   ["Komputer riba & desktop perniagaan","Monitor, papan kekunci & tetikus","Stesen dok & pengecas","Pencetak & suis rangkaian","Server, rak & unit UPS"],
   ["Laman web perniagaan responsif","Halaman pendaratan & reka bentuk semula","UI/UX mesra peranti mudah alih","Tetapan asas SEO pada halaman","Sokongan pelancaran & penyelenggaraan"],
+  ["Urus rekod pelanggan dan pertanyaan daripada laman web","Sediakan dan e-mel sebut harga PDF","Tukar sebut harga yang diterima kepada invois","Rekod bayaran, lampirkan bukti bayaran dan keluarkan resit","Jejak baki tunai, amaun belum terima, amaun belum bayar dan keuntungan projek","Urus akses kakitangan dengan aplikasi pengesah dan log audit"],
   ["Jenis tetap / condong / gerakan penuh","Pilihan pemasangan siling","Pengurusan kabel","Troli TV / kaki mudah alih","Pemasangan untuk bilik mesyuarat & papan tanda"],
   ["Penambahbaikan susun atur elektrik","Soket kuasa tambahan","Penyembunyian kabel / sesalur kabel","Pemindahan titik rangkaian","Penyusunan semula pejabat kecil"],
   ["Penghantaran produk","Pemasangan & pengujian","Penempatan peralatan","Dokumentasi serahan kerja","Sokongan selepas pemasangan"],
   ["Pemeriksaan litar","Diagnosis masalah bekalan terputus","Pengesanan kerosakan rangkaian","Penggantian suis / soket","Penyelenggaraan pencegahan"]
 ];
-const SERVICE_NOTE_EN = ["Electrical work is subject to site inspection, safety requirements, applicable regulations and the agreed scope of work.","Cable labelling, testing, documentation and secure network design may be applied depending on the project.","Solutions can be planned with consideration for ISO/IEC 27001 information security principles — access control, asset management, network separation, backup planning and documentation.","","","Website scope, content, integrations, hosting and maintenance will be confirmed in the agreed quotation.","","Every renovation project is subject to site inspection and an agreed quotation.","",""];
-const SERVICE_NOTE_BM = ["Kerja elektrik tertakluk kepada pemeriksaan tapak, keperluan keselamatan, peraturan yang berkenaan dan skop kerja yang dipersetujui.","Pelabelan kabel, pengujian, dokumentasi dan reka bentuk rangkaian selamat boleh dilaksanakan mengikut keperluan projek.","Penyelesaian boleh dirancang dengan mengambil kira prinsip keselamatan maklumat ISO/IEC 27001 — kawalan akses, pengurusan aset, pengasingan rangkaian, perancangan sandaran dan dokumentasi.","","","Skop laman web, kandungan, integrasi, pengehosan dan penyelenggaraan akan disahkan dalam sebut harga yang dipersetujui.","","Setiap projek pengubahsuaian tertakluk kepada pemeriksaan tapak dan sebut harga yang dipersetujui.","",""];
+const SERVICE_NOTE_EN = ["Electrical work is subject to site inspection, safety requirements, applicable regulations and the agreed scope of work.","Cable labelling, testing, documentation and secure network design may be applied depending on the project.","Solutions can be planned with consideration for ISO/IEC 27001 information security principles — access control, asset management, network separation, backup planning and documentation.","","","Website scope, content, integrations, hosting and maintenance will be confirmed in the agreed quotation.","Ask us about setup options and pricing for your team.","","Every renovation project is subject to site inspection and an agreed quotation.","",""];
+const SERVICE_NOTE_BM = ["Kerja elektrik tertakluk kepada pemeriksaan tapak, keperluan keselamatan, peraturan yang berkenaan dan skop kerja yang dipersetujui.","Pelabelan kabel, pengujian, dokumentasi dan reka bentuk rangkaian selamat boleh dilaksanakan mengikut keperluan projek.","Penyelesaian boleh dirancang dengan mengambil kira prinsip keselamatan maklumat ISO/IEC 27001 — kawalan akses, pengurusan aset, pengasingan rangkaian, perancangan sandaran dan dokumentasi.","","","Skop laman web, kandungan, integrasi, pengehosan dan penyelenggaraan akan disahkan dalam sebut harga yang dipersetujui.","Hubungi kami untuk pilihan persediaan dan harga yang sesuai untuk pasukan anda.","","Setiap projek pengubahsuaian tertakluk kepada pemeriksaan tapak dan sebut harga yang dipersetujui.","",""];
 
 const PRODUCTS = [
   {brand:"Lenovo", nameEn:"ThinkPad E14 Business Laptop", nameBm:"Komputer Riba Perniagaan ThinkPad E14", type:"Laptop", specsEn:"Intel Core i5, 16GB RAM, 512GB SSD", specsBm:"Intel Core i5, RAM 16GB, SSD 512GB", usageEn:"Office use", usageBm:"Kegunaan pejabat", stock:true},
@@ -1294,7 +1311,7 @@ const PRODUCTS = [
   {brand:"Hikvision", nameEn:"Video Door Access Terminal", nameBm:"Terminal Akses Pintu Video", type:"Access Control", specsEn:"Face recognition door terminal", specsBm:"Terminal pintu pengecaman wajah", usageEn:"Office / gate entrance", usageBm:"Pejabat / pintu masuk pagar", stock:false}
 ];
 
-const FOOTER_SERVICE_KEYS_IDX = [0,1,2,4,5];
+const FOOTER_SERVICE_KEYS_IDX = [0,1,2,4,5,6];
 
 const SERVICE_DETAIL_SLUGS = Object.freeze({
   electrical:'electrical-wiring-kuala-lumpur',
@@ -1303,6 +1320,7 @@ const SERVICE_DETAIL_SLUGS = Object.freeze({
   itinfra:'it-infrastructure-design-malaysia',
   product:'it-product-supply-malaysia',
   webdesign:'web-design-kuala-lumpur',
+  'business-portal':'business-portal',
   tv:'tv-bracket-installation-kuala-lumpur',
   renovation:'minor-renovation-kuala-lumpur',
   delivery:'delivery-installation-malaysia',
@@ -1449,7 +1467,7 @@ class Component extends DCLogic {
       ? {
           home:'Perkhidmatan pendawaian elektrik, rangkaian, server, bekalan produk IT dan pemasangan di Kuala Lumpur serta seluruh Semenanjung Malaysia.',
           about:'Kenali NS Smart Fix Solution, penyedia perkhidmatan elektrik, rangkaian dan infrastruktur IT yang berpangkalan di Bangsar, Kuala Lumpur.',
-          services:'Perkhidmatan elektrik, kabel rangkaian, server, pembekalan IT, pemasangan pendakap TV dan penyelesaian masalah di Semenanjung Malaysia.',
+          services:'Perkhidmatan elektrik, kabel rangkaian, server, pembekalan IT, reka bentuk laman web dan portal perniagaan di Semenanjung Malaysia.',
           products:'Bekalan produk IT, rangkaian, keselamatan dan infrastruktur daripada jenama dipercayai untuk rumah dan perniagaan.',
           quotation:'Mohon sebut harga untuk perkhidmatan elektrik, rangkaian, server atau pemasangan daripada NS Smart Fix Solution.',
           contact:'Hubungi NS Smart Fix Solution di Bangsar, Kuala Lumpur melalui telefon atau WhatsApp untuk pertanyaan dan sebut harga.',
@@ -1458,7 +1476,7 @@ class Component extends DCLogic {
       : {
           home:'Electrical wiring, networking, server, IT product supply and installation services in Kuala Lumpur and across Peninsular Malaysia.',
           about:'Meet NS Smart Fix Solution, an electrical, networking and IT infrastructure service provider based in Bangsar, Kuala Lumpur.',
-          services:'Electrical, network cabling, server, IT supply, TV mounting and troubleshooting services across Peninsular Malaysia.',
+          services:'Electrical, network cabling, server, IT supply, web design and business portal services across Peninsular Malaysia.',
           products:'IT, networking, security and infrastructure products from trusted brands for homes and businesses.',
           quotation:'Request a quotation for electrical, networking, server or installation services from NS Smart Fix Solution.',
           contact:'Contact NS Smart Fix Solution in Bangsar, Kuala Lumpur by phone or WhatsApp for enquiries and quotations.',
@@ -1468,7 +1486,7 @@ class Component extends DCLogic {
       ? {privacy:'Notis privasi NS Smart Fix Solution dan cara kami mengurus maklumat pelanggan.',terms:'Terma dan syarat produk serta perkhidmatan NS Smart Fix Solution.',warranty:'Maklumat waranti produk, mutu kerja dan sokongan selepas perkhidmatan.'}
       : {privacy:'NS Smart Fix Solution privacy notice and how customer information is handled.',terms:'Terms and conditions for NS Smart Fix Solution products and services.',warranty:'Product warranty, workmanship and after-service support information.'};
     const serviceDescription = serviceIndex >= 0
-      ? `${isBm ? SERVICE_DESC_BM[serviceIndex] : SERVICE_DESC_EN[serviceIndex]} ${isBm ? 'Perkhidmatan profesional dari Kuala Lumpur untuk kediaman dan perniagaan di Semenanjung Malaysia.' : 'Professional service from Kuala Lumpur for homes and businesses across Peninsular Malaysia.'}`
+      ? `${isBm ? SERVICE_DESC_BM[serviceIndex] : SERVICE_DESC_EN[serviceIndex]}${serviceKey === 'business-portal' ? '' : (isBm ? ' Perkhidmatan profesional dari Kuala Lumpur untuk kediaman dan perniagaan di Semenanjung Malaysia.' : ' Professional service from Kuala Lumpur for homes and businesses across Peninsular Malaysia.')}`
       : routeDescriptions.services;
     const description = page === 'legal' ? legalDescriptions[legalTab] : (page === 'serviceDetail' ? serviceDescription : routeDescriptions[page]);
     const setMeta = (selector, attribute, value) => {
@@ -1552,7 +1570,9 @@ class Component extends DCLogic {
   };
   goQuoteFor(serviceKey){
     const key = serviceKey === 'itinfra' ? 'server' : serviceKey;
-    return () => {
+    return (event) => {
+      if (!this.shouldHandleLink(event)) return;
+      event?.preventDefault();
       this.setState(s => ({ quoteServices: { ...s.quoteServices, [key]: true } }),()=>this.navigate('quotation'));
     };
   }
@@ -1779,15 +1799,31 @@ class Component extends DCLogic {
       linkLabel: isEn ? `View ${SERVICE_TITLES_EN[i]} service details` : `Lihat butiran perkhidmatan ${SERVICE_TITLES_BM[i]}`
     }));
     const activeServiceIndex = Math.max(0,SERVICE_KEYS.indexOf(s.serviceKey));
+    const serviceKey = SERVICE_KEYS[activeServiceIndex];
+    const serviceTitle = isEn ? SERVICE_TITLES_EN[activeServiceIndex] : SERVICE_TITLES_BM[activeServiceIndex];
+    const isBusinessPortal = serviceKey === 'business-portal';
+    let serviceImage = 'photo-cctv.jpg';
+    if (isBusinessPortal) serviceImage = 'business-portal-dashboard.png';
+    else if (serviceKey === 'webdesign') serviceImage = 'photo-developer.jpg';
+    else if (['electrical','renovation','delivery'].includes(serviceKey)) serviceImage = 'photo-control-panel.jpg';
+    else if (['network','server','itinfra','troubleshoot'].includes(serviceKey)) serviceImage = 'photo-datacenter.jpg';
+    const portalImageCaption = isEn ? 'Portal dashboard with sample data' : 'Papan pemuka portal dengan data contoh';
     const activeService = {
-      key:SERVICE_KEYS[activeServiceIndex],
-      heading:`${isEn ? SERVICE_TITLES_EN[activeServiceIndex] : SERVICE_TITLES_BM[activeServiceIndex]}${isEn ? ' in Kuala Lumpur & Malaysia' : ' di Kuala Lumpur & Malaysia'}`,
+      key:serviceKey,
+      heading:isBusinessPortal ? (isEn ? 'NS Smart Fix Business Portal' : 'Portal Perniagaan NS Smart Fix') : `${serviceTitle}${isEn ? ' in Kuala Lumpur & Malaysia' : ' di Kuala Lumpur & Malaysia'}`,
       desc:isEn ? SERVICE_DESC_EN[activeServiceIndex] : SERVICE_DESC_BM[activeServiceIndex],
       bullets:isEn ? SERVICE_BULLETS_EN[activeServiceIndex] : SERVICE_BULLETS_BM[activeServiceIndex],
       note:isEn ? SERVICE_NOTE_EN[activeServiceIndex] : SERVICE_NOTE_BM[activeServiceIndex],
-      image:['electrical','renovation','delivery'].includes(SERVICE_KEYS[activeServiceIndex]) ? 'assets/photo-control-panel.jpg' : (['network','server','itinfra','troubleshoot'].includes(SERVICE_KEYS[activeServiceIndex]) ? 'assets/photo-datacenter.jpg' : (SERVICE_KEYS[activeServiceIndex] === 'webdesign' ? 'assets/photo-developer.jpg' : 'assets/photo-cctv.jpg')),
-      imageAlt:isEn ? `${SERVICE_TITLES_EN[activeServiceIndex]} service by NS Smart Fix Solution` : `Perkhidmatan ${SERVICE_TITLES_BM[activeServiceIndex]} oleh NS Smart Fix Solution`,
-      request:this.goQuoteFor(SERVICE_KEYS[activeServiceIndex])
+      image:`/assets/${serviceImage}`,
+      imageHeight:isBusinessPortal ? 'auto' : '310px',
+      imageAlt:isBusinessPortal ? (isEn ? 'Business Portal dashboard showing outstanding invoices, payments and quotation follow-ups' : 'Papan pemuka Portal Perniagaan yang memaparkan invois tertunggak, bayaran dan susulan sebut harga')
+        : (isEn ? `${serviceTitle} service by NS Smart Fix Solution` : `Perkhidmatan ${serviceTitle} oleh NS Smart Fix Solution`),
+      imageCaption:isBusinessPortal ? portalImageCaption : '',
+      demoHref:isBusinessPortal ? this.waLink('60162119969', isEn ? 'Hello NS Smart Fix Solution, I would like to book a Business Portal demo.' : 'Salam NS Smart Fix Solution, saya ingin menempah demo Portal Perniagaan.') : '',
+      demoLabel:isEn ? 'Book a demo on WhatsApp' : 'Tempah demo melalui WhatsApp',
+      brochureLabel:isBusinessPortal ? (isEn ? 'Download brochure (PDF)' : 'Muat turun brosur (PDF, Bahasa Inggeris)') : '',
+      generalContact:!isBusinessPortal,
+      request:this.goQuoteFor(serviceKey)
     };
 
     const heroStats = [

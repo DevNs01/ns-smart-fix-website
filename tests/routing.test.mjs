@@ -24,7 +24,8 @@ const serviceRoutes = [
   '/electrical-wiring-kuala-lumpur',
   '/network-cabling-kuala-lumpur',
   '/server-installation-malaysia',
-  '/web-design-kuala-lumpur'
+  '/web-design-kuala-lumpur',
+  '/business-portal'
 ];
 
 test('all public pages have stable route paths', () => {

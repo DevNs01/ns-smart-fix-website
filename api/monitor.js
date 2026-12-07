@@ -13,7 +13,7 @@ const PUBLIC_PAGES = new Set([
   '/privacy', '/terms', '/warranty', '/support',
   '/electrical-wiring-kuala-lumpur', '/network-cabling-kuala-lumpur',
   '/server-installation-malaysia', '/it-infrastructure-design-malaysia',
-  '/it-product-supply-malaysia', '/web-design-kuala-lumpur', '/tv-bracket-installation-kuala-lumpur',
+  '/it-product-supply-malaysia', '/web-design-kuala-lumpur', '/business-portal', '/tv-bracket-installation-kuala-lumpur',
   '/minor-renovation-kuala-lumpur', '/delivery-installation-malaysia', '/it-troubleshooting-kuala-lumpur'
 ]);
 
