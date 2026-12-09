@@ -130,10 +130,10 @@ test('formatted quotation email includes details and escapes customer HTML', () 
   assert.match(plain, /floor-plan\.pdf/);
 });
 
-test('web design is accepted and formatted as a quotation service', () => {
-  const payload = { ...validPayload, services: ['webdesign'] };
+test('web design and the business portal are accepted and formatted as quotation services', () => {
+  const payload = { ...validPayload, services: ['webdesign', 'business-portal'] };
   assert.equal(validatePayload(payload), '');
-  assert.match(buildEmail(payload, 'NSQ-WEB-001').html, /Web Design &amp; Development/);
+  assert.match(buildEmail(payload, 'NSQ-WEB-001').html, /Web Design &amp; Development, Business Portal/);
 });
 
 test('customer acknowledgement includes the reference, response time and website', () => {
@@ -143,7 +143,8 @@ test('customer acknowledgement includes the reference, response time and website
   assert.match(html, /within one business day/);
   assert.match(html, /ns-smart-fix-logo-transparent\.png/);
   assert.match(html, /alt="NS Smart Fix Solution"/);
-  assert.match(html, /https:\/\/nssmartfixsolution\.com/);
+  const websiteLink = html.match(/<a href="([^"]+)">Visit Our Website<\/a>/);
+  assert.equal(websiteLink?.[1], 'https://nssmartfixsolution.com');
   assert.match(plain, /If you did not submit this request/);
 });
 
@@ -152,6 +153,8 @@ test('Bahasa Melayu acknowledgement uses translated customer-facing content', ()
   assert.match(subject, /Pengesahan Permohonan Sebut Harga/);
   assert.match(html, /Permohonan Sebut Harga Diterima/);
   assert.match(html, /dalam tempoh satu hari bekerja/);
+  const websiteLink = html.match(/<a href="([^"]+)">Layari Laman Web Kami<\/a>/);
+  assert.equal(websiteLink?.[1], 'https://nssmartfixsolution.com');
   assert.match(plain, /Nombor rujukan: NSQ-TEST-789/);
   assert.match(plain, /abaikan e-mel ini/);
 });

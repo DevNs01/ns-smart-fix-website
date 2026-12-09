@@ -15,7 +15,8 @@ const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 const ACK_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SERVICE_LABELS = {
   electrical: 'Electrical Wiring', network: 'Network Cabling', server: 'Server Setup',
-  product: 'IT Product Supply', webdesign: 'Web Design & Development', tv: 'TV Bracket Installation', renovation: 'Minor Renovation',
+  product: 'IT Product Supply', webdesign: 'Web Design & Development', 'business-portal': 'Business Portal',
+  tv: 'TV Bracket Installation', renovation: 'Minor Renovation',
   delivery: 'Delivery', troubleshoot: 'Troubleshooting'
 };
 
