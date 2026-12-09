@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@sentry/browser": "11.22.0",
+    "aws4fetch": "1.0.20",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
