@@ -18,6 +18,7 @@
     "node": "24.x"
   },
   "dependencies": {
+    "@sentry/browser": "11.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
