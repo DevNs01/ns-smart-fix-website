@@ -93,6 +93,6 @@ test('production browser code runs precompiled logic without unsafe eval', () =>
 });
 
 test('Vite resolves to the approved maintenance release', () => {
-  assert.equal(packageManifest.devDependencies.vite, '^8.4.2');
-  assert.equal(packageLock.packages['node_modules/vite'].version, '8.4.2');
+  assert.equal(packageManifest.devDependencies.vite, '^8.4.4');
+  assert.equal(packageLock.packages['node_modules/vite'].version, '8.4.4');
 });
